@@ -58,6 +58,29 @@
   #zgrid div.twin { border: 0; padding: 0; font-size: 11px; color: #8a63c9; }
   #zgrid div.gold { border-color: #e0a800; background: #fff8dc; }
   #zgrid img { width: 84px; height: 84px; display: block; margin: 0 auto; }
+  #zgrid div.hop img { animation: zhop 1s .25s 2; }
+  @keyframes zhop { 0%, 60%, 100% { transform: none; } 25% { transform: translateY(-14px); } 45% { transform: translateY(-5px); } }
+  .zfly { position: fixed; left: 0; top: 0; width: 140px; height: 140px; z-index: 7; pointer-events: none; filter: drop-shadow(0 4px 6px rgba(0,0,0,.25)); }
+  .zhop { position: fixed; z-index: 7; pointer-events: none; background: #fff; border: 2px solid #e0a800; border-radius: 12px; padding: 2px 6px 4px; text-align: center; font-size: 12px; box-shadow: 0 2px 10px rgba(0,0,0,.15); }
+  .zhop img { width: 84px; height: 84px; display: block; }
+  button.pop { animation: pop .45s; }
+  @keyframes pop { 0% { transform: none; } 40% { transform: scale(1.3); } 100% { transform: none; } }
+  /* おてほん どうぶつ */
+  #otBtns { display: none; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
+  #otBtns button { pointer-events: auto; }
+  #kumi { position: fixed; right: 10px; top: 128px; z-index: 2; display: none; background: rgba(255,255,255,.92); border-radius: 12px; padding: 6px 8px; font-size: 13px; text-align: center; box-shadow: 0 2px 10px rgba(0,0,0,.12); }
+  #kumi.show { display: block; }
+  #kumi canvas { display: block; width: 170px; height: 170px; margin-top: 2px; }
+  #kumi b { font-size: 15px; }
+  .photo { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
+  .photo figure { margin: 0; text-align: center; font-size: 12px; }
+  .photo img { width: 170px; height: 170px; display: block; border: 2px solid #ccd; border-radius: 12px; background: #eef3f6; }
+  #ogrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: 8px; }
+  #ogrid div { border: 2px solid #ccd; border-radius: 12px; text-align: center; font-size: 12px; padding: 4px 2px 6px; line-height: 1.45; }
+  #ogrid div.got { border-color: #e0a800; background: #fff8dc; }
+  #ogrid img { width: 100px; height: 100px; display: block; margin: 0 auto; }
+  #ogrid .st { color: #e0a800; letter-spacing: .1em; }
+  @media (max-width: 900px) { #kumi { top: 112px; padding: 4px 6px; } #kumi canvas { width: 120px; height: 120px; } .photo img { width: 140px; height: 140px; } }
   #panel { position: fixed; inset: 0; background: rgba(30,40,50,.45); display: none; align-items: center; justify-content: center; z-index: 5; }
   #panel > div { background: #fff; border-radius: 16px; padding: 16px 18px; width: min(420px, 88vw); max-height: 84vh; overflow: auto; }
   #panel h2 { font-size: 14px; margin: 12px 0 6px; opacity: .7; }
@@ -85,8 +108,8 @@
 </style>
 <script type="importmap">
 { "imports": {
-  "three": "./lib/three/build/three.module.js",
-  "three/addons/": "./lib/three/examples/jsm/"
+  "three": "./vendor/three/build/three.module.js",
+  "three/addons/": "./vendor/three/examples/jsm/"
 } }
 </script>
 </head>
@@ -120,6 +143,7 @@
   <button id="done">できた</button>
   <div id="boxrow"></div>
   <div id="boxBtns"><button id="ansY">できる</button><button id="ansN">できない</button><button id="zukan">ずかん</button><button id="next">ばらして つぎへ</button></div>
+  <div id="otBtns"><button id="otPhoto">おてほん</button><button id="otKumi">くみたてず</button><button id="otZukan">ずかん</button><button id="otJudge">はんてい: きっちり</button></div>
   <div id="hint">ドラッグで回す・ホイールで寄る・右クリックで消す。</div>
 </div>
 <div id="bar">
@@ -144,6 +168,7 @@
   <button id="tc">形で色わけ</button>
   <button id="photo">写真</button>
 </div>
+<div id="kumi"><b id="kumiTitle"></b><canvas id="kumiCv" width="340" height="340"></canvas></div>
 <div id="pp"><div id="ppSay"></div><img id="ppImg" src="assets/penpen_normal.png" alt="ペンペン"></div>
 <div id="tip"></div>
 <div id="panel"><div id="panelIn"></div></div>
@@ -426,6 +451,19 @@ const CHALLENGES = [
   { id: 'd5', kind: 'deliver', group: 'ペンペンに さかなを', name: '池の 小島', start: [-3, 0], fish: [[0, 1.5, 0], [1, -1.5, 1.5]], water: (x, z) => { const r = Math.hypot(x - 1.5, z); return r > 0.5 && r < 1.7; } },
   { id: 'd3', kind: 'deliver', group: 'ペンペンに さかなを', name: 'さかな 2ひき', start: [-2.5, -1], fish: [[1, -0.3, -1.6], [3, 1.6, 1]] },
   { id: 'd6', kind: 'deliver', group: 'ペンペンに さかなを', name: '4だん 上', start: [-2, 0], fish: [[4, 1.5, 0]] },
+  // おてほん どうぶつ: model = OTEHON の名前・lv = 段（0 あらい・1 ふつう・2 こまかい）・need = 先に できて いる 課題
+  { id: 'm_fish', kind: 'model', group: 'おてほん どうぶつ', name: 'さかな', model: 'fish', lv: 0 },
+  { id: 'm_cat1', kind: 'model', group: 'おてほん どうぶつ', name: 'ねこ（あらい）', model: 'cat', lv: 0 },
+  { id: 'm_cat2', kind: 'model', group: 'おてほん どうぶつ', name: 'ねこ（ふつう）', model: 'cat', lv: 1, need: 'm_cat1' },
+  { id: 'm_cat3', kind: 'model', group: 'おてほん どうぶつ', name: 'ねこ（こまかい）', model: 'cat', lv: 2, need: 'm_cat2' },
+  { id: 'm_ball1', kind: 'model', group: 'おてほん どうぶつ', name: 'たま（あらい）', model: 'ball', lv: 0 },
+  { id: 'm_ball2', kind: 'model', group: 'おてほん どうぶつ', name: 'たま（ふつう）', model: 'ball', lv: 1, need: 'm_ball1' },
+  { id: 'm_ball3', kind: 'model', group: 'おてほん どうぶつ', name: 'たま（こまかい）', model: 'ball', lv: 2, need: 'm_ball2' },
+  { id: 'm_penpen', kind: 'model', group: 'おてほん どうぶつ', name: 'ペンペン', model: 'penpen', lv: 0 },
+  { id: 'm_penguin', kind: 'model', group: 'おてほん どうぶつ', name: 'ペンギン', model: 'penguin', lv: 0 },
+  { id: 'm_train', kind: 'model', group: 'おてほん どうぶつ', name: 'きかんしゃ', model: 'train', lv: 0 },
+  { id: 'm_house', kind: 'model', group: 'おてほん どうぶつ', name: 'とんがり やねの いえ', model: 'house', lv: 0 },
+  { id: 'm_giraffe', kind: 'model', group: 'おてほん どうぶつ', name: 'きりん', model: 'giraffe', lv: 0 },
   { id: 'fish', kind: 'theme', group: 'いきものを つくる', name: 'さかな' },
   { id: 'bird', kind: 'theme', group: 'いきものを つくる', name: 'とり' },
   { id: 'turtle', kind: 'theme', group: 'いきものを つくる', name: 'かめ' },
@@ -433,6 +471,7 @@ const CHALLENGES = [
   { id: 'dino', kind: 'theme', group: 'いきものを つくる', name: 'きょうりゅう' },
 ];
 function targetCells(inside) {
+  if (Array.isArray(inside)) return inside.map(d => d.slice());      // セルの一覧（おてほん どうぶつ）は そのまま
   const out = [];
   for (let x = -16; x <= 16; x++) for (let y = -16; y <= 16; y++) for (let z = -16; z <= 16; z++) {
     if (isCell([x, y, z]) && inside([x / 2, y / 2, z / 2])) out.push([x, y, z]);
@@ -691,6 +730,8 @@ function onBoxComplete() {
     const found = zukan[ch.id] = zukan[ch.id] || [], list = zukanList(ch), isNew = !found.includes(cn);
     if (isNew) { found.push(cn); localStorage.setItem(NS + '.zukan', JSON.stringify(zukan)); }
     const title = shapeTitle(cn);
+    zLast = cn;
+    if (isNew) flyToZukan(cn); else hopZukan(cn, list.indexOf(cn) + 1, title);   // 新しい形は ずかんへ 飛んでいく・もう見つけた形は ずかんの その形が ぴょんと跳ねる
     if (isGoal && !cleared[cur]) celebrate(goal.name);
     else if (ch.all && isNew && found.length === list.length) celebrate(`${list.length}しゅるい ぜんぶ 見つけた`);
     else if (isNew) { flash('あたらしい 形！', (title ? title + '　' : '') + `ずかん ${found.length} / ${list.length}`); say(goal && !cleared[cur] ? `ずかんに のったよ。${goal.name}も つくれるかな？` : 'ずかんに のったよ。ほかの 形も あるかな？', 'joy', 5000); }
@@ -700,6 +741,37 @@ function onBoxComplete() {
   if (isGoal) celebrate(goal.name);
   else if (goal) { blip(330); say(`つながったね。でも ${goal.name}とは ちがう 形だよ。`, 'think', 5000); }
 }
+// ずかんの演出（案A の流れ4）。zLast = さいごに 見つけた・見つけ直した形（ずかんを 開いた時に その形が 跳ねる）
+let zLast = null;
+const centerOnScreen = () => {
+  const mid = new THREE.Vector3();
+  for (const c of cells.values()) mid.add(c.mesh.getWorldPosition(new THREE.Vector3()));
+  const p = mid.divideScalar(Math.max(1, cells.size)).project(camera);
+  return [(p.x + 1) / 2 * innerWidth, (1 - p.y) / 2 * innerHeight];
+};
+// 新しい形: 作った形の絵が、その場から ずかんボタンへ 弧を えがいて 飛んでいき、ボタンが ぽんと ふくらむ
+function flyToZukan(cn) {
+  const btn = $('zukan'), r = btn.getBoundingClientRect(); if (!r.width) return;
+  const img = document.createElement('img'); img.src = thumb(cn, false); img.className = 'zfly'; document.body.appendChild(img);
+  const S = 140, [x0, y0] = centerOnScreen(), x1 = r.left + r.width / 2, y1 = r.top + r.height / 2;
+  const at = (x, y, s, o = 1) => ({ transform: `translate(${x - S / 2}px, ${y - S / 2}px) scale(${s})`, opacity: o });
+  const a = img.animate([at(x0, y0, 0.4, 0), at(x0, y0, 1, 1), at(x0, y0 - 30, 1.05), at((x0 + x1) / 2, Math.min(y0, y1) - 60, 0.7), at(x1, y1, 0.18, 0.7)],
+    { duration: 1500, easing: 'ease-in-out' });
+  a.onfinish = () => { img.remove(); popEl(btn); blip(988); };
+}
+// もう見つけた形: ずかんの その形の カードが、ずかんボタンの下に出て ぴょんと 跳ねる
+function hopZukan(cn, no, title) {
+  document.querySelectorAll('.zhop').forEach(e => e.remove());
+  const btn = $('zukan'), r = btn.getBoundingClientRect(); if (!r.width) return;
+  const d = document.createElement('div'); d.className = 'zhop';
+  d.innerHTML = `<img src="${thumb(cn, false)}" alt=""><span>${title || 'ずかん ' + no + 'ばん'}</span>`;
+  d.style.left = Math.max(6, Math.min(r.left, innerWidth - 112)) + 'px'; d.style.top = (r.bottom + 6) + 'px';
+  document.body.appendChild(d);
+  d.animate([{ transform: 'translateY(0)' }, { transform: 'translateY(-16px)', offset: .2 }, { transform: 'translateY(0)', offset: .4 }, { transform: 'translateY(-9px)', offset: .55 }, { transform: 'translateY(0)', offset: .7 }, { transform: 'translateY(0)' }], { duration: 1100 });
+  popEl(btn);
+  setTimeout(() => d.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 400 }).onfinish = () => d.remove(), 2600);
+}
+function popEl(e) { e.classList.remove('pop'); void e.offsetWidth; e.classList.add('pop'); }
 function updateBox() {
   const ch = curCh(), [t, o] = counts(), [T, O] = ch.box;
   const row = (n, N, on, off, cls) => `<span class="${cls}">${on.repeat(Math.max(0, N - n))}<span class="used">${off.repeat(Math.min(n, N))}</span></span>`;
@@ -760,6 +832,7 @@ function openZukan() {
   for (const c of list) {
     const got = found.includes(c), d = document.createElement('div'), img = document.createElement('img');
     if (c === goal) d.className = 'gold';
+    if (got && c === zLast) d.classList.add('hop');      // さいごに 見つけた（見つけ直した）形が 跳ねる
     img.src = thumb(c, !got); img.alt = got ? '見つけた 形' : 'まだの 形';
     d.appendChild(img);
     d.appendChild(document.createTextNode(got ? (shapeTitle(c) || '見つけた') : '？'));
@@ -771,6 +844,222 @@ function openZukan() {
   b.onclick = () => { document.getElementById('panel').style.display = 'none'; };
   box.appendChild(b);
   document.getElementById('panel').style.display = 'flex';
+}
+
+/* ───────── おてほん どうぶつ（案B）─────────
+   形は tools/make_otehon.py で、手で書いた式（だ円体・カプセル・円すい・はこ）から 前もって 格子に置きかえ、下に埋めてある。
+   目標（うすい線）を ぜんぶ うめ、目の所（むらさきの線）を むらさきで ぬると できた。目標の外に 置いても よく、その分 にている度が 下がる。
+   にている度 = 重なった体積 ÷（目標の体積 ＋ はみ出した体積）。体積は 正四面体 1・正八面体 4。
+   ゆるい はんてい: 目標の 8わりが うまり、はみ出しが 2わり以下なら できた（目の色は 見ない）。 */
+const OTEHON = /*OTEHON_DATA*/{"fish":{"name":"さかな","ry":-15,"prims":[{"k":"ell","c":[0.3,1.55,0],"r":[2.3,1.5,0.95],"col":2},{"k":"ell","c":[-2.5,1.6,0],"r":[1.0,1.35,0.55],"col":2},{"k":"ell","c":[0.2,2.9,0],"r":[0.9,0.5,0.35],"col":2},{"k":"ell","c":[1.75,1.9,0.62],"r":[0.3,0.3,0.3],"col":4,"eye":1},{"k":"ell","c":[1.75,1.9,-0.62],"r":[0.3,0.3,0.3],"col":4,"eye":1}],"levels":[{"s":1.0,"c":[-1,3,1,2,0,2,0,2,1,-1,1,2,1,1,1,2,2,0,0,2,3,-1,1,2,-2,6,2,2,-1,5,1,2,-1,5,3,2,0,4,2,2,1,1,3,2,1,3,1,2,1,3,3,2,2,2,2,2,3,1,1,2,3,1,3,2,3,3,1,2,4,0,2,2,5,-1,1,4,5,-1,3,4,-1,7,3,2,3,3,3,2,4,2,4,2,5,1,3,2],"e":[19,18]}]},"cat":{"name":"ねこ","ry":-15,"prims":[{"k":"ell","c":[-0.2,1.75,0],"r":[1.75,0.95,0.95],"col":0},{"k":"ell","c":[1.75,2.75,0],"r":[0.95,0.9,0.9],"col":0},{"k":"cone","a":[1.55,3.3,0.5],"b":[1.75,4.45,0.6],"r":0.6,"col":0},{"k":"cone","a":[1.55,3.3,-0.5],"b":[1.75,4.45,-0.6],"r":0.6,"col":0},{"k":"cap","a":[1.0,0.0,0.5],"b":[1.0,1.4,0.5],"r":0.5,"col":0},{"k":"cap","a":[1.0,0.0,-0.5],"b":[1.0,1.4,-0.5],"r":0.5,"col":0},{"k":"cap","a":[-1.3,0.0,0.5],"b":[-1.3,1.4,0.5],"r":0.5,"col":0},{"k":"cap","a":[-1.3,0.0,-0.5],"b":[-1.3,1.4,-0.5],"r":0.5,"col":0},{"k":"cap","a":[-1.8,1.9,0],"b":[-2.6,3.4,0],"r":0.42,"col":0},{"k":"ell","c":[2.45,2.95,0.42],"r":[0.25,0.25,0.25],"col":4,"eye":1},{"k":"ell","c":[2.45,2.95,-0.42],"r":[0.25,0.25,0.25],"col":4,"eye":1}],"levels":[{"s":0.8,"c":[-1,1,1,0,-1,3,1,0,0,2,0,0,1,-1,1,0,1,1,1,0,2,0,0,0,0,4,2,0,1,1,3,0,1,3,1,0,1,3,3,0,2,2,2,0,3,1,1,0,3,1,3,0,4,0,2,0,5,1,3,4],"e":[14]},{"s":1.3,"c":[-3,3,1,0,-2,2,2,0,-2,4,0,0,-1,3,-1,0,1,-1,1,0,2,-2,2,0,2,0,0,0,3,-1,-1,0,3,-1,1,0,-1,3,3,0,-1,5,1,0,-1,5,3,0,0,4,2,0,1,1,3,0,1,3,1,0,1,3,3,0,1,5,1,0,2,2,2,0,3,-1,3,0,3,1,1,0,3,1,3,0,3,3,1,0,4,0,2,0,5,1,1,0,-1,7,3,0,0,6,4,0,1,5,3,0,2,4,4,0,2,6,2,0,3,3,3,0,3,3,5,0,3,5,3,0,4,2,4,0,4,4,2,0,5,1,3,0,5,3,3,0,6,0,4,0,7,-1,3,0,7,-1,5,0,7,1,3,0,6,2,6,0,7,1,5,0,7,3,3,0,7,3,5,0,8,0,6,4,8,2,4,0,9,1,3,4,9,1,5,0,9,3,3,0,9,3,5,0],"e":[44,46]},{"s":1.8,"c":[-5,3,3,0,-4,4,2,0,-3,3,1,0,-3,3,3,0,-3,5,-1,0,-2,4,0,0,-1,5,-1,0,1,-3,3,0,2,-2,2,0,3,-3,1,0,3,-3,3,0,3,-1,-1,0,4,-2,0,0,5,-1,-1,0,-3,5,3,0,-3,5,5,0,-2,4,4,0,-2,6,2,0,-1,5,1,0,-1,5,3,0,-1,7,-1,0,-1,7,1,0,0,4,2,0,0,6,0,0,1,3,3,0,1,5,1,0,2,2,2,0,3,-1,3,0,3,-1,5,0,3,1,3,0,3,3,1,0,4,-2,4,0,4,0,2,0,5,-1,1,0,5,-1,3,0,5,1,-1,0,5,1,1,0,6,0,0,0,-1,5,5,0,-1,7,3,0,-1,7,5,0,-1,9,3,0,0,6,4,0,0,8,2,0,1,3,5,0,1,5,3,0,1,5,5,0,1,7,1,0,1,7,3,0,2,2,6,0,2,4,4,0,2,6,2,0,3,1,5,0,3,3,3,0,3,3,5,0,3,5,1,0,3,5,3,0,4,2,4,0,4,4,2,0,5,-1,5,0,5,1,3,0,5,1,5,0,5,3,1,0,5,3,3,0,5,5,1,0,6,0,4,0,6,2,2,0,7,1,1,0,7,1,3,0,-1,9,5,0,-1,11,5,0,0,10,4,0,1,7,5,0,1,9,3,0,2,6,6,0,2,8,4,0,3,5,5,0,3,7,3,0,3,7,5,0,4,4,6,0,4,6,4,0,5,3,5,0,5,5,3,0,5,5,5,0,6,2,6,0,6,4,4,0,7,1,5,0,7,3,3,0,7,3,5,0,8,0,6,0,8,2,4,0,9,-1,5,0,9,-1,7,0,9,1,3,0,9,1,5,0,10,0,4,0,11,-1,5,0,11,1,3,0,-1,13,7,0,0,12,6,0,1,11,5,0,8,2,8,0,9,1,7,0,9,3,5,0,9,3,7,0,10,0,8,0,10,2,6,0,11,-1,7,4,11,1,5,0,11,1,7,0,11,3,5,0,12,0,6,0,12,2,4,0,13,1,5,4,0,14,8,0,1,13,7,0,9,3,9,0,11,1,9,0,11,3,7,0,11,3,9,0,11,5,5,0,12,2,8,0,12,4,6,0,13,1,7,0,13,3,5,0,13,5,7,0],"e":[107,113]}]},"ball":{"name":"たま","ry":-15,"prims":[{"k":"ell","c":[0,1.5,0],"r":[1.5,1.5,1.5],"col":1}],"levels":[{"s":1.0,"c":[-1,1,1,1,-1,1,3,1,-1,3,1,1,0,0,2,1,0,2,0,1,1,-1,1,1,1,-1,3,1,1,1,-1,1,1,1,1,1,1,3,-1,1,2,0,0,1,3,-1,1,1,3,1,-1,1,0,2,4,1,0,4,2,1,1,1,3,1,1,3,1,1,1,3,3,1,2,0,4,1,2,2,2,1,2,4,0,1,3,1,1,1,3,1,3,1,3,3,1,1,4,0,2,1,4,2,0,1,3,3,3,1],"e":[]},{"s":1.45,"c":[-1,1,1,1,-1,1,3,1,-1,3,1,1,0,0,2,1,0,2,0,1,1,-1,1,1,1,-1,3,1,1,1,-1,1,1,1,1,1,1,3,-1,1,2,0,0,1,3,-1,1,1,3,1,-1,1,-1,3,3,1,-1,3,5,1,-1,5,3,1,0,2,4,1,0,4,2,1,1,1,3,1,1,1,5,1,1,3,1,1,1,3,3,1,1,5,1,1,2,0,4,1,2,2,2,1,2,4,0,1,3,-1,3,1,3,-1,5,1,3,1,1,1,3,1,3,1,3,3,-1,1,3,3,1,1,3,5,-1,1,4,0,2,1,4,2,0,1,5,-1,3,1,5,1,1,1,5,3,-1,1,1,3,5,1,1,5,3,1,1,5,5,1,2,2,6,1,2,4,4,1,2,6,2,1,3,1,5,1,3,3,3,1,3,3,5,1,3,5,1,1,3,5,3,1,4,2,4,1,4,4,2,1,5,1,3,1,5,1,5,1,5,3,1,1,5,3,3,1,5,5,1,1,6,2,2,1,3,5,5,1,4,4,6,1,4,6,4,1,5,3,5,1,5,5,3,1,5,5,5,1,6,4,4,1],"e":[]},{"s":1.9,"c":[-2,2,2,1,-1,1,1,1,-1,1,3,1,-1,3,1,1,0,0,2,1,0,2,0,1,1,-1,1,1,1,-1,3,1,1,1,-1,1,1,1,1,1,1,3,-1,1,2,-2,2,1,2,0,0,1,2,2,-2,1,3,-1,1,1,3,1,-1,1,-2,4,4,1,-1,1,5,1,-1,3,3,1,-1,3,5,1,-1,5,1,1,-1,5,3,1,0,0,6,1,0,2,4,1,0,4,2,1,0,6,0,1,1,-1,5,1,1,1,3,1,1,1,5,1,1,3,1,1,1,3,3,1,1,5,-1,1,1,5,1,1,2,0,4,1,2,2,2,1,2,4,0,1,3,-1,3,1,3,-1,5,1,3,1,1,1,3,1,3,1,3,3,-1,1,3,3,1,1,3,5,-1,1,4,-2,4,1,4,0,2,1,4,2,0,1,4,4,-2,1,5,-1,1,1,5,-1,3,1,5,1,-1,1,5,1,1,1,5,3,-1,1,6,0,0,1,-1,5,5,1,0,4,6,1,0,6,4,1,1,1,7,1,1,3,5,1,1,3,7,1,1,5,3,1,1,5,5,1,1,7,1,1,1,7,3,1,2,2,6,1,2,4,4,1,2,6,2,1,3,1,5,1,3,1,7,1,3,3,3,1,3,3,5,1,3,5,1,1,3,5,3,1,3,7,1,1,4,0,6,1,4,2,4,1,4,4,2,1,4,6,0,1,5,-1,5,1,5,1,3,1,5,1,5,1,5,3,1,1,5,3,3,1,5,5,-1,1,5,5,1,1,6,0,4,1,6,2,2,1,6,4,0,1,7,1,1,1,7,1,3,1,7,3,1,1,1,5,7,1,1,7,5,1,2,4,8,1,2,6,6,1,2,8,4,1,3,3,7,1,3,5,5,1,3,5,7,1,3,7,3,1,3,7,5,1,4,2,8,1,4,4,6,1,4,6,4,1,4,8,2,1,5,1,7,1,5,3,5,1,5,3,7,1,5,5,3,1,5,5,5,1,5,7,1,1,5,7,3,1,6,2,6,1,6,4,4,1,6,6,2,1,7,1,5,1,7,3,3,1,7,3,5,1,7,5,1,1,7,5,3,1,8,2,4,1,8,4,2,1,3,7,7,1,4,6,8,1,4,8,6,1,5,5,7,1,5,7,5,1,5,7,7,1,6,4,8,1,6,6,6,1,6,8,4,1,7,3,7,1,7,5,5,1,7,5,7,1,7,7,3,1,7,7,5,1,8,4,6,1,8,6,4,1],"e":[]}]},"penpen":{"name":"ペンペン","ry":-15,"prims":[{"k":"ell","c":[0,2.45,0],"r":[2.05,2.3,1.85],"col":5},{"k":"cone","a":[0.25,4.0,0],"b":[0.6,5.8,0],"r":0.75,"col":5},{"k":"cone","a":[1.0,3.8,0],"b":[1.95,5.2,0],"r":0.7,"col":5},{"k":"cone","a":[-0.5,4.05,0],"b":[-0.4,5.4,0],"r":0.6,"col":5},{"k":"ell","c":[-2.0,2.0,0],"r":[0.6,0.45,0.7],"col":5},{"k":"ell","c":[2.0,2.0,0],"r":[0.6,0.45,0.7],"col":5},{"k":"cone","a":[0,2.85,1.6],"b":[0,2.75,2.6],"r":0.45,"col":0},{"k":"cap","a":[-0.7,0.0,0.5],"b":[-0.7,0.6,0.5],"r":0.4,"col":0},{"k":"cap","a":[0.7,0.0,0.5],"b":[0.7,0.6,0.5],"r":0.4,"col":0},{"k":"ell","c":[-0.75,3.3,1.55],"r":[0.32,0.25,0.3],"col":4,"eye":1},{"k":"ell","c":[0.75,3.3,1.55],"r":[0.32,0.25,0.3],"col":4,"eye":1}],"levels":[{"s":1.15,"c":[-1,1,1,0,-1,1,3,5,-1,3,1,5,0,0,2,5,0,2,0,5,1,-1,1,0,1,-1,3,5,1,1,1,5,1,3,-1,5,2,0,0,5,3,-1,1,5,3,1,-1,5,-1,3,3,5,-1,5,3,5,0,2,4,5,0,4,2,5,1,1,3,5,1,1,5,5,1,3,1,5,1,3,3,5,1,5,1,5,2,0,4,5,2,2,2,5,2,4,0,5,3,-1,3,5,3,1,1,5,3,1,3,5,3,3,-1,5,3,3,1,5,4,0,2,5,4,2,0,5,5,-1,3,5,5,1,1,5,0,4,6,5,0,6,4,5,1,3,5,5,1,5,3,5,1,5,5,5,1,7,3,5,2,2,6,5,2,4,4,5,2,6,2,5,3,1,5,5,3,3,3,5,3,3,5,5,3,5,1,5,3,5,3,5,3,7,1,5,4,0,6,5,4,2,4,5,4,4,2,5,5,1,3,5,5,1,5,5,5,3,1,5,5,3,3,5,5,5,1,5,6,0,4,5,6,2,2,5,7,1,3,5,7,3,1,5,1,7,5,5,2,6,6,5,3,3,7,5,3,5,5,5,3,5,7,4,3,7,3,5,3,7,5,5,4,4,6,5,4,6,4,5,5,3,5,5,5,3,7,4,5,5,3,5,5,5,5,5,5,7,3,5,6,2,6,5,6,4,4,5,6,6,2,5,7,1,5,5,7,3,3,5,7,3,5,5,7,5,3,5,5,5,7,5,5,7,5,5,6,6,6,5,7,5,5,5,8,4,6,5],"e":[64,70]}]},"penguin":{"name":"ペンギン","ry":-15,"prims":[{"k":"ell","c":[0,1.9,0],"r":[1.4,1.8,1.3],"col":2},{"k":"ell","c":[0,4.0,0.1],"r":[1.35,1.2,1.25],"col":2},{"k":"ell","c":[0,1.8,0.75],"r":[1.0,1.4,0.7],"col":5},{"k":"ell","c":[-1.45,2.2,0],"r":[0.4,1.1,0.55],"col":2},{"k":"ell","c":[1.45,2.2,0],"r":[0.4,1.1,0.55],"col":2},{"k":"cone","a":[0,3.8,1.15],"b":[0,3.7,2.0],"r":0.35,"col":0},{"k":"ell","c":[-0.55,0.25,0.6],"r":[0.45,0.3,0.6],"col":0},{"k":"ell","c":[0.55,0.25,0.6],"r":[0.45,0.3,0.6],"col":0},{"k":"ell","c":[-0.5,4.35,1.05],"r":[0.25,0.25,0.25],"col":4,"eye":1},{"k":"ell","c":[0.5,4.35,1.05],"r":[0.25,0.25,0.25],"col":4,"eye":1}],"levels":[{"s":1.15,"c":[-1,1,1,0,0,0,2,2,0,2,0,2,1,-1,1,0,1,1,1,2,2,0,0,2,0,2,4,5,0,4,2,2,1,1,3,5,1,1,5,5,1,3,1,2,1,3,3,2,2,0,4,5,2,2,2,2,2,4,0,2,3,1,1,2,3,1,3,2,3,3,1,2,4,0,2,2,4,2,0,2,1,3,5,2,1,5,3,2,2,4,4,2,3,1,5,2,3,3,3,2,3,3,5,5,3,5,1,2,3,5,3,2,4,2,4,2,4,4,2,2,5,1,3,2,5,3,1,2,5,3,3,2,3,5,5,2,3,5,7,2,3,7,5,2,4,4,6,2,4,6,4,2,5,3,5,2,5,3,7,2,5,5,3,2,5,5,5,2,6,4,4,2,7,3,5,2,4,6,8,4,5,5,7,2,5,7,5,2,5,7,7,2,6,4,8,4,6,6,6,2,7,5,5,2,7,5,7,2,7,7,5,2],"e":[44,48]}]},"train":{"name":"きかんしゃ","ry":-15,"prims":[{"k":"box","c":[0.2,1.7,0],"h":[2.4,0.75,1.0],"col":1},{"k":"cap","a":[-0.6,2.6,0],"b":[2.6,2.6,0],"r":0.95,"col":3},{"k":"box","c":[-1.6,3.2,0],"h":[0.85,1.5,1.0],"col":1},{"k":"box","c":[-1.6,4.8,0],"h":[1.1,0.2,1.15],"col":5},{"k":"cap","a":[1.8,3.2,0],"b":[1.8,4.6,0],"r":0.4,"col":5},{"k":"cap","a":[1.2,0.55,1.0],"b":[1.2,0.55,1.3],"r":0.6,"col":5},{"k":"cap","a":[-1.2,0.55,1.0],"b":[-1.2,0.55,1.3],"r":0.6,"col":5},{"k":"cap","a":[1.2,0.55,-1.0],"b":[1.2,0.55,-1.3],"r":0.6,"col":5},{"k":"cap","a":[-1.2,0.55,-1.0],"b":[-1.2,0.55,-1.3],"r":0.6,"col":5},{"k":"ell","c":[3.15,2.75,0],"r":[0.3,0.3,0.3],"col":4,"eye":1}],"levels":[{"s":1.0,"c":[-3,1,3,5,-2,2,2,5,-1,1,3,5,-1,3,-1,5,0,4,-2,5,1,-3,3,5,1,-1,3,5,1,3,-1,5,2,-2,2,5,3,-1,-1,5,3,1,-1,5,4,0,-2,5,-1,3,3,1,-1,5,1,1,-1,5,3,1,0,4,2,1,1,1,3,1,1,3,1,1,1,3,3,1,1,5,1,1,2,2,2,1,3,-1,3,1,3,1,1,1,3,1,3,1,3,3,1,1,4,0,2,1,5,-1,1,1,5,-1,3,1,5,1,1,1,6,-2,2,3,0,6,4,1,1,5,3,1,1,5,5,1,1,7,3,1,2,4,4,3,2,6,2,1,3,3,3,3,3,5,3,3,4,2,4,3,4,4,2,3,5,1,3,3,5,3,3,3,6,0,4,3,6,2,2,3,7,-1,3,4,7,1,3,3,8,0,2,3,1,7,5,1,2,6,6,1,2,8,4,1,3,7,3,1,3,7,5,1,3,7,7,5,3,9,5,5],"e":[44]}]},"house":{"name":"いえ","ry":-15,"prims":[{"k":"box","c":[0,1.4,0],"h":[2.0,1.4,1.6],"col":5},{"k":"cone","a":[0,2.8,0],"b":[0,5.4,0],"r":2.75,"col":1},{"k":"box","c":[0,0.9,1.6],"h":[0.5,0.9,0.2],"col":0},{"k":"ell","c":[-1.2,1.8,1.65],"r":[0.35,0.35,0.3],"col":4,"eye":1},{"k":"ell","c":[1.2,1.8,1.65],"r":[0.35,0.35,0.3],"col":4,"eye":1}],"levels":[{"s":0.9,"c":[-2,2,2,5,-1,1,1,5,-1,1,3,5,-1,3,-1,5,-1,3,1,5,0,0,2,5,0,2,0,5,1,-1,1,5,1,-1,3,5,1,1,-1,5,1,1,1,5,1,3,-1,5,2,-2,2,5,2,0,0,5,3,-1,-1,5,3,-1,1,5,3,1,-1,5,-1,3,3,5,0,2,4,4,0,4,2,5,1,1,3,5,1,3,1,5,1,3,3,5,1,5,1,5,2,0,4,4,2,2,2,5,2,4,0,5,3,-1,3,5,3,1,1,5,3,1,3,5,3,3,1,5,4,0,2,5,4,2,0,5,5,1,1,5,1,3,5,1,1,5,3,1,1,5,5,1,2,2,6,1,2,4,4,1,2,6,2,1,3,1,5,1,3,3,3,1,3,3,5,1,3,5,1,1,3,5,3,1,4,2,4,1,4,4,2,1,5,1,3,1,5,1,5,1,5,3,1,1,5,3,3,1,5,5,1,1,6,2,2,1,3,5,5,1,4,4,6,1,4,6,4,1,5,3,5,1,5,5,3,1,5,5,5,1,6,4,4,1],"e":[18,24]}]},"giraffe":{"name":"きりん","ry":-15,"prims":[{"k":"ell","c":[-0.3,3.0,0],"r":[1.8,0.95,0.95],"col":0},{"k":"cap","a":[1.0,0.0,0.5],"b":[1.0,2.6,0.5],"r":0.45,"col":0},{"k":"cap","a":[1.0,0.0,-0.5],"b":[1.0,2.6,-0.5],"r":0.45,"col":0},{"k":"cap","a":[-1.5,0.0,0.5],"b":[-1.5,2.6,0.5],"r":0.45,"col":0},{"k":"cap","a":[-1.5,0.0,-0.5],"b":[-1.5,2.6,-0.5],"r":0.45,"col":0},{"k":"cap","a":[1.1,3.4,0],"b":[2.0,6.0,0],"r":0.62,"col":0},{"k":"ell","c":[2.5,6.3,0],"r":[1.0,0.6,0.6],"col":0},{"k":"cap","a":[1.95,6.7,0.3],"b":[1.95,7.3,0.3],"r":0.2,"col":1},{"k":"cap","a":[1.95,6.7,-0.3],"b":[1.95,7.3,-0.3],"r":0.2,"col":1},{"k":"cap","a":[-2.0,3.2,0],"b":[-2.5,2.0,0],"r":0.22,"col":0},{"k":"ell","c":[2.7,6.5,0.45],"r":[0.22,0.22,0.22],"col":4,"eye":1},{"k":"ell","c":[2.7,6.5,-0.45],"r":[0.22,0.22,0.22],"col":4,"eye":1}],"levels":[{"s":1.3,"c":[-3,3,1,0,-2,2,2,0,-2,4,0,0,-1,3,-1,0,2,-2,2,0,3,-1,-1,0,-1,3,3,0,-1,5,1,0,3,-1,3,0,4,0,2,0,5,1,1,0,0,6,4,0,1,5,5,0,1,7,3,0,2,4,4,0,2,6,2,0,3,3,5,0,3,5,3,0,4,2,4,0,5,1,3,0,5,1,5,0,5,3,3,0,6,2,2,0,1,7,5,0,2,6,6,0,2,8,4,0,3,5,5,0,3,7,3,0,3,7,5,0,4,4,6,0,4,6,4,0,5,3,5,0,5,5,3,0,5,5,5,0,6,4,4,0,7,3,3,0,7,3,5,0,5,7,5,0,7,5,5,0,8,4,6,0,9,3,5,0,9,3,7,0,9,5,7,0,10,4,8,0,11,3,7,0,11,5,7,0,11,5,9,0,12,6,8,0,13,5,9,0,14,6,10,4,15,5,9,4],"e":[49,50]}]}}/*OTEHON_END*/;
+const EYE = 4;                       // 目の色 = むらさき（今の6色の中から。色は足さない）
+const LV_NAMES = ['あらい', 'ふつう', 'こまかい'];
+const vol = d => odd(d[0]) ? 1 : 4;
+// 何だんめ（0 から）。セルの いちばん下の頂点の高さで決める
+function layerOf(d) {
+  const s = (d[0] + d[1] + d[2]) / 2, t = cellInfo(d).type;
+  return Math.floor(Math.round(s - (t === 'O' ? 1 : t === 'TA' ? 1.5 : 0.5)) / 2);
+}
+function modelLevel(ch) {
+  const L = OTEHON[ch.model].levels[ch.lv], cells = [];
+  for (let i = 0; i < L.c.length; i += 4) cells.push({ d: L.c.slice(i, i + 3), color: L.c[i + 3] });
+  return { cells, eyes: new Set(L.e.map(i => cells[i].d.join(','))), s: L.s, layers: Math.max(...cells.map(c => layerOf(c.d))) + 1 };
+}
+const M = { on: false, lv: null, eyes: new Set(), layer: 0, nLayers: 0, hopT0: 0, kumi: false, lastDraw: 0, foot: null };
+let yurui = localStorage.getItem(NS + '.yurui') === '1';
+let otehonRec = {};
+try { otehonRec = JSON.parse(localStorage.getItem(NS + '.otehon') || '{}'); } catch (e) {}
+const wireDim = new THREE.LineBasicMaterial({ color: 0x223344, transparent: true, opacity: 0.13 });
+const wireEye = new THREE.LineBasicMaterial({ color: new THREE.Color(COLORS[EYE]) });
+function setupModel(ch) {
+  M.on = true; M.lv = modelLevel(ch); M.eyes = M.lv.eyes; M.nLayers = M.lv.layers; M.hopT0 = 0;
+  const sum = new THREE.Vector3();
+  for (const { d } of M.lv.cells) {
+    const { type, center } = cellInfo(d), k = d.join(',');
+    const w = new THREE.LineSegments(EDGE[type], M.eyes.has(k) ? wireEye : wireMat);
+    w.position.set(...center);
+    if (M.eyes.has(k)) w.scale.setScalar(1.04);      // ブロックを置いた後も、ぬるまでは 見える
+    targetGroup.add(w); target.set(k, w);
+    sum.add(w.position);
+  }
+  // 足もとの広さ（くみたてずの 地図の 大きさを そろえる）
+  let r = 0; const mid = world.localToWorld(sum.divideScalar(target.size).clone());
+  for (const { d } of M.lv.cells) { const p = world.localToWorld(new THREE.Vector3(...cellInfo(d).center)); r = Math.max(r, Math.hypot(p.x - mid.x, p.z - mid.z) + 1.1); }
+  M.foot = { x: mid.x, z: mid.z, r };
+  M.layer = -1;
+  return mid;
+}
+function modelStats() {
+  let tv = 0, fv = 0, ev = 0, remain = 0, eyesOk = 0;
+  for (const k of target.keys()) { const d = keyU(k), v = vol(d); tv += v; if (cells.has(k)) fv += v; else remain++; }
+  for (const c of cells.values()) if (!target.has(c.d.join(','))) ev += vol(c.d);
+  for (const k of M.eyes) if (cells.get(k)?.color === EYE) eyesOk++;
+  let extra = 0; for (const k of cells.keys()) if (!target.has(k)) extra++;
+  return { tv, fv, ev, remain, extra, eyesOk, score: Math.round(100 * fv / (tv + ev)) };
+}
+const modelDone = st => yurui ? st.fv >= 0.8 * st.tv && st.ev <= 0.2 * st.tv : st.remain === 0 && st.eyesOk === M.eyes.size;
+const starsOf = st => st.ev === 0 && st.remain === 0 ? 3 : st.score >= 80 ? 2 : 1;
+const starStr = n => '★'.repeat(n) + '☆'.repeat(3 - n);
+function updateModel() {
+  const el = $('status'), st = modelStats();
+  // 今の段 = まだ うまって いない 目標が ある いちばん下の段
+  let layer = M.nLayers;
+  for (const k of target.keys()) if (!cells.has(k)) layer = Math.min(layer, layerOf(keyU(k)));
+  for (const [k, w] of target) {
+    const eye = M.eyes.has(k), c = cells.get(k);
+    w.visible = eye ? c?.color !== EYE : !c;
+    if (!eye) w.material = layerOf(keyU(k)) === layer ? wireMat : wireDim;
+  }
+  el.textContent = (st.remain ? `あと ${st.remain} こ` : 'ぜんぶ うまった') + (st.extra ? `　はみ出し ${st.extra} こ` : '') + (M.eyes.size ? `　め ${st.eyesOk} / ${M.eyes.size}` : '');
+  const done = modelDone(st);
+  if (done && !wasDone) onModelDone(st);
+  else if (!done && M.layer >= 0 && layer > M.layer && layer < M.nLayers) say(`つぎは ${layer + 1}だんめ。`, 'talk', 3000);
+  else if (!done && M.layer >= 0 && layer === M.nLayers && st.remain === 0 && st.eyesOk < M.eyes.size && M.layer < M.nLayers) say('さいごに、むらさきの 線の 所を「ぬる」で むらさきに してね。', 'talk', 6000);
+  M.layer = layer;
+  wasDone = done;
+  $('kumiTitle').textContent = layer < M.nLayers ? `${layer + 1}だんめ / ${M.nLayers}だん` : 'ぜんぶの だん できた';
+  drawKumi(true);
+}
+function onModelDone(st) {
+  const ch = curCh(), stars = starsOf(st);
+  const rec = otehonRec[cur];
+  if (!rec || st.score >= rec.score) {
+    otehonRec[cur] = { c: [...cells.values()].flatMap(c => [...c.d, c.color]), score: st.score, stars };
+    localStorage.setItem(NS + '.otehon', JSON.stringify(otehonRec));
+  }
+  const [t, o] = counts();
+  celebrate(`にている度 ${st.score}%　${starStr(stars)}　△${t} ◇${o}`);
+  const next = CHALLENGES.find(c => c.need === cur);
+  say(next ? `${OTEHON[ch.model].name}が できた！ ずかんに のったよ。「${next.name}」も ひらいたよ。` : `${OTEHON[ch.model].name}が できた！ ずかんに のったよ。`, 'joy', 6000);
+  M.hopT0 = performance.now() + 250;
+}
+function modelTick(now) {
+  if (M.hopT0 && now >= M.hopT0) {
+    // できたら、つくった物が 2かい ぴょんと はねる
+    const t = (now - M.hopT0) / 1000, dy = t >= 1 ? 0 : Math.abs(Math.sin(t * Math.PI * 2)) * 0.6 * (1 - t * 0.5);
+    for (const c of cells.values()) { c.mesh.position.set(...c.center.map(x => x + dy / Math.sqrt(3))); c.mesh.updateMatrixWorld(true); }
+    if (t >= 1) { M.hopT0 = 0; layout(); }
+  }
+  if (M.kumi && now - M.lastDraw > 120) drawKumi();
+}
+// くみたてず: 今の段を 上から見た 三角の地図。カメラの向きに 合わせて 回す（画面の上 = カメラから 見て 奥）
+function drawKumi(force) {
+  if (!M.kumi || !M.on) return;
+  M.lastDraw = performance.now();
+  const cv = $('kumiCv'), g = cv.getContext('2d'), W = cv.width, now = performance.now();
+  g.clearRect(0, 0, W, W);
+  const phi = controls.getAzimuthalAngle(), cs = Math.cos(phi), sn = Math.sin(phi), sc = W / 2 / M.foot.r * 0.95;
+  const P = v => { const p = world.localToWorld(new THREE.Vector3(...v)), x = p.x - M.foot.x, z = p.z - M.foot.z; return [W / 2 + (x * cs - z * sn) * sc, W / 2 - (-x * sn - z * cs) * sc]; };
+  const poly = (pts, k, fill, stroke) => {
+    const c = pts.reduce((a, p) => [a[0] + p[0] / pts.length, a[1] + p[1] / pts.length], [0, 0]);
+    g.beginPath(); pts.forEach((p, i) => { const q = [c[0] + (p[0] - c[0]) * k, c[1] + (p[1] - c[1]) * k]; i ? g.lineTo(...q) : g.moveTo(...q); }); g.closePath();
+    if (fill) { g.fillStyle = fill; g.fill(); } if (stroke) { g.strokeStyle = stroke; g.lineWidth = 2; g.stroke(); }
+  };
+  const shape = d => {      // 上から見た形: 上向きの△は 下の面・下向きの△は 上の面・◇は 六角形
+    const { type, center } = cellInfo(d), vs = REL[type].map(r => center.map((x, i) => x + r[i])), h = v => v[0] + v[1] + v[2];
+    if (type === 'O') { const pts = vs.map(P), c = pts.reduce((a, p) => [a[0] + p[0] / 6, a[1] + p[1] / 6], [0, 0]); return pts.sort((a, b) => Math.atan2(a[1] - c[1], a[0] - c[0]) - Math.atan2(b[1] - c[1], b[0] - c[0])); }
+    const m = type === 'TB' ? Math.min(...vs.map(h)) : Math.max(...vs.map(h));
+    return vs.filter(v => Math.abs(h(v) - m) < 1e-6).map(P);
+  };
+  const pulse = 0.55 + 0.45 * Math.sin(now / 260);
+  // 下の段は うすい灰色（どこに のるかの 目安）、今の段は 色つき。もう 置いた所は うすく
+  const list = M.lv.cells.map(c => c.d).sort((a, b) => (odd(a[0]) ? 1 : 0) - (odd(b[0]) ? 1 : 0));
+  for (const d of list) {
+    if (layerOf(d) === M.layer - 1) poly(shape(d), odd(d[0]) ? 0.88 : 0.6, '#d5dde3');
+  }
+  for (const d of list) {
+    if (layerOf(d) !== M.layer) continue;
+    const k = d.join(','), has = cells.has(k), o = !odd(d[0]);
+    const col = M.eyes.has(k) ? COLORS[EYE] : o ? '#1f5fa8' : '#e8a020';
+    g.globalAlpha = has ? 0.25 : pulse;
+    poly(shape(d), o ? 0.6 : 0.88, col, has ? null : '#223');
+    g.globalAlpha = 1;
+  }
+}
+// おてほんの 写真: ブロックの形と、元の なめらかな形（別の renderer で 1まいずつ 描く）
+let bigKit = null;
+function photoKit() {
+  if (bigKit) return bigKit;
+  const r = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
+  r.setSize(340, 340, false);
+  const sc = new THREE.Scene(), cam = new THREE.PerspectiveCamera(30, 1, 0.1, 200), g = new THREE.Group(), gs = new THREE.Group();
+  sc.add(new THREE.HemisphereLight(0xffffff, 0x8899aa, 1.6));
+  const l = new THREE.DirectionalLight(0xffffff, 1.4); l.position.set(6, 14, 8); sc.add(l);
+  g.quaternion.copy(world.quaternion); sc.add(g); sc.add(gs);
+  return bigKit = { r, sc, cam, g, gs, black: new THREE.MeshBasicMaterial({ color: 0x1b2430 }) };
+}
+const photoCache = {};
+function photo(id, build) {
+  if (photoCache[id]) return photoCache[id];
+  const { r, sc, cam, g, gs } = photoKit();
+  g.clear(); gs.clear();
+  build(g, gs);
+  sc.updateMatrixWorld(true);
+  const box = new THREE.Box3().setFromObject(g).union(new THREE.Box3().setFromObject(gs)), mid = box.getCenter(new THREE.Vector3());
+  const rad = box.getSize(new THREE.Vector3()).length() / 2;
+  cam.position.copy(mid).add(new THREE.Vector3(3.2, 6, 12).setLength(rad / Math.sin(Math.PI / 12) * 0.92));
+  cam.lookAt(mid);
+  r.render(sc, cam);
+  return photoCache[id] = r.domElement.toDataURL('image/png');
+}
+const blockPic = (id, list, dark) => photo('b' + (dark ? 'd' : '') + id, g => {
+  const { black } = photoKit();
+  for (const { d, color } of list) {
+    const { type, center } = cellInfo(d), m = new THREE.Mesh(GEO[type], dark ? black : (odd(d[0]) ? mats : matsO)[color]);
+    m.position.set(...center); if (!dark) m.add(new THREE.LineSegments(EDGE[type], edgeMat)); g.add(m);
+  }
+});
+const SM_GEO = { sphere: new THREE.SphereGeometry(1, 28, 18) };
+const smoothPic = (name, s) => photo('s' + name + s, (g, gs) => {
+  gs.rotation.y = 0;
+  for (const p of OTEHON[name].prims) {
+    const mat = new THREE.MeshLambertMaterial({ color: COLORS[p.col] }), V = a => new THREE.Vector3(...a).multiplyScalar(s);
+    let m;
+    if (p.k === 'ell') { m = new THREE.Mesh(SM_GEO.sphere, mat); m.scale.set(...p.r.map(x => x * s)); m.position.copy(V(p.c)); }
+    else if (p.k === 'box') { m = new THREE.Mesh(new THREE.BoxGeometry(...p.h.map(x => 2 * x * s)), mat); m.position.copy(V(p.c)); }
+    else {
+      const A = V(p.a), B = V(p.b), len = A.distanceTo(B);
+      m = new THREE.Mesh(p.k === 'cap' ? new THREE.CapsuleGeometry(p.r * s, len, 8, 18) : new THREE.ConeGeometry(p.r * s, len, 24), mat);
+      m.position.copy(A).add(B).multiplyScalar(0.5);
+      m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), B.clone().sub(A).normalize());
+    }
+    gs.add(m);
+  }
+  gs.rotation.y = (OTEHON[name].ry || 0) * Math.PI / 180;      // 置きかえと 同じ向きに 回す
+});
+function openOtehon() {
+  const ch = curCh(); if (ch?.kind !== 'model') return;
+  const L = modelLevel(ch), [t, o] = [L.cells.filter(c => odd(c.d[0])).length, L.cells.filter(c => !odd(c.d[0])).length];
+  const box = $('panelIn');
+  box.innerHTML = `<h2 style="margin-top:0">おてほん　${ch.name}</h2><div class="photo">
+    <figure><img src="${blockPic(ch.id, L.cells)}" alt="ブロックの ${OTEHON[ch.model].name}"><figcaption>ブロックで つくると</figcaption></figure>
+    <figure><img src="${smoothPic(ch.model, L.s)}" alt="もとの ${OTEHON[ch.model].name}"><figcaption>もとの 形</figcaption></figure></div>
+    <p style="font-size:13px;margin:8px 0 0">△ 正四面体 ${t}こ　◇ 正八面体 ${o}こ　${L.layers}だん。<br>うすい線の 中を 下の だんから うめて、むらさきの 線の 所は むらさきで ぬってね。</p>`;
+  const b = document.createElement('button'); b.textContent = 'つくる'; b.style.marginTop = '10px'; b.className = 'on';
+  b.onclick = () => { $('panel').style.display = 'none'; };
+  box.appendChild(b);
+  $('panel').style.display = 'flex';
+}
+// おてほんの ずかん: お題ごとに 1まい。できた いちばん こまかい段の、自分で つくった物の 写真。まだの お題は あらい段の 黒い影
+function openOtehonZukan() {
+  const box = $('panelIn');
+  box.innerHTML = '<h2 style="margin-top:0">おてほん ずかん</h2><div id="ogrid"></div>';
+  for (const name of Object.keys(OTEHON)) {
+    const chs = CHALLENGES.filter(c => c.kind === 'model' && c.model === name), done = chs.filter(c => otehonRec[c.id]).sort((a, b) => b.lv - a.lv)[0];
+    const d = document.createElement('div');
+    if (done) {
+      const r = otehonRec[done.id], list = []; for (let i = 0; i < r.c.length; i += 4) list.push({ d: r.c.slice(i, i + 3), color: r.c[i + 3] });
+      const t = list.filter(c => odd(c.d[0])).length;
+      d.className = 'got';
+      d.innerHTML = `<img src="${blockPic('rec' + done.id + r.score + r.c.length, list)}" alt=""><b>${OTEHON[name].name}</b>` + (chs.length > 1 ? `（${LV_NAMES[done.lv]}）` : '') +
+        `<br><span class="st">${starStr(r.stars)}</span> ${r.score}%<br>△${t} ◇${list.length - t}`;
+    } else d.innerHTML = `<img src="${blockPic(chs[0].id, modelLevel(chs[0]).cells, true)}" alt="">？`;
+    $('ogrid').appendChild(d);
+  }
+  const b = document.createElement('button'); b.textContent = 'とじる'; b.style.marginTop = '10px';
+  b.onclick = () => { $('panel').style.display = 'none'; };
+  box.appendChild(b);
+  $('panel').style.display = 'flex';
 }
 
 /* ───────── ひかる さんかく（はじめの5ふん）─────────
@@ -911,6 +1200,9 @@ function updateStatus() {
   document.getElementById('done').style.display = k === 'theme' ? 'inline-block' : 'none';
   document.getElementById('pieces').style.display = choosing() ? 'flex' : 'none';
   document.getElementById('boxBtns').style.display = k === 'box' ? 'flex' : 'none';
+  $('otBtns').style.display = k === 'model' ? 'flex' : 'none';
+  $('kumi').classList.toggle('show', k === 'model' && M.kumi);
+  $('otJudge').textContent = 'はんてい: ' + (yurui ? 'ゆるい' : 'きっちり'); $('otJudge').classList.toggle('on', yurui);
   if (k !== 'box') document.getElementById('boxrow').innerHTML = '';
   const ab = document.getElementById('auto');
   ab.style.display = k === 'hole' ? 'none' : '';
@@ -919,6 +1211,7 @@ function updateStatus() {
   if (k === 'theme') { el.textContent = 'すきな形で つくろう。できたら「できた」を おす。'; return; }
   if (k === 'deliver') { updateDeliver(); return; }
   if (k === 'box') { updateBox(); return; }
+  if (k === 'model') { updateModel(); return; }
   for (const [key, w] of target) w.visible = !cells.has(key);
   const { remain, extra } = progress();
   el.textContent = (k === 'hole' ? `あな あと ${remain} ${remain >= 10 ? 'こ' : 'つ'}` : `あと ${remain} 個`) + (extra ? `　はみ出し ${extra} 個` : '');
@@ -941,7 +1234,7 @@ function celebrate(sub) {
   [523, 659, 784, 1047].forEach((f, i) => setTimeout(() => blip(f), i * 110));
   const ch = curCh();
   document.getElementById('chName').textContent = `${ch.group} ▸ ${ch.name} ✓`;
-  say(k === 'deliver' ? 'おいしい！ ごちそうさま。' : k === 'theme' ? 'いいね！' : k === 'box' ? 'やったね！' : 'すきまなく うまった！', 'joy', 5000);
+  say(k === 'deliver' ? 'おいしい！ ごちそうさま。' : k === 'theme' ? 'いいね！' : k === 'box' ? 'やったね！' : k === 'model' ? 'にてるね！' : 'すきまなく うまった！', 'joy', 5000);
   // 埋まった形を、いちど ばらして もどす（ばらしても、もどせば すきまが無い）
   if (k === 'shape' || k === 'hole') demoT0 = performance.now() + 1300;
 }
@@ -950,6 +1243,7 @@ function loadSlot(id) {
   demoT0 = 0; explode = 0; document.getElementById('ex').value = 0;
   clearTimeout(bannerTimer);
   D.on = false; D.water = new Set(); D.block = new Set(); D.walk = null; D.pp = null; D.fish = [];
+  M.on = false; M.hopT0 = 0;
   for (const k of [...cells.keys()]) removeCell(k);
   undoStack.length = 0;
   deliverGroup.traverse(o => { if (o.isMesh) { o.geometry.dispose(); o.material.dispose(); } else if (o.isSprite) o.material.dispose(); });
@@ -975,6 +1269,7 @@ function loadSlot(id) {
       for (const d of tcs) if (!holes.has(d.join(','))) addCell(d, 5, false, true);
     }
   }
+  if (k === 'model') mid.copy(setupModel(ch));
   if (k === 'deliver') {
     setupDeliver(ch);
     const a = world.localToWorld(nodePos(keyU(D.start)));
@@ -990,12 +1285,13 @@ function loadSlot(id) {
     }
   } catch (e) {}
   const p = progress();
-  wasDone = k === 'box' ? boxComplete() : (k === 'shape' || k === 'hole') && p.remain === 0 && p.extra === 0;   // 読み込んだだけでは祝わない
-  const off = camera.position.clone().sub(controls.target).setLength(k === 'free' || k === 'theme' ? 17 : k === 'deliver' ? 13 : 11);
+  wasDone = k === 'box' ? boxComplete() : k === 'model' ? modelDone(modelStats()) : (k === 'shape' || k === 'hole') && p.remain === 0 && p.extra === 0;   // 読み込んだだけでは祝わない
+  const off = k === 'model' ? new THREE.Vector3(0.26, 0.62, 0.97).setLength(Math.max(10, M.foot.r * 2.3 + M.nLayers * 0.9) * (camera.aspect < 1 ? 1.15 : 1))   // おてほんは 前（目のある方）から
+    : camera.position.clone().sub(controls.target).setLength(k === 'free' || k === 'theme' ? 17 : k === 'deliver' ? 13 : 11);
   controls.target.copy(mid); camera.position.copy(mid).add(off); controls.update();
   save();
   if (k !== 'intro') say({ free: 'すきな形を つくってね。', theme: `${ch?.name}を つくってみて。`, shape: 'うすい線の 中を うめてね。',
-        hole: 'あなに 合う形を えらんで はめてね。',
+        hole: 'あなに 合う形を えらんで はめてね。', model: 'うすい線の 中を 下の だんから うめてね。むらさきの 線は 目。',
         box: ch?.ask !== undefined ? 'ためして みて。できるか できないか、おしえてね。' : ch?.all ? 'はこの ピースを ぜんぶ つかって 1つに つなげてね。形は いくつ あるかな？' : `はこの ピースを ぜんぶ つかって、${NAMED[ch?.goal]?.name}を つくってね。`, deliver: 'さかなの 所まで 足場を つくって。' }[k], 'talk', 5000);
 }
 function tick(now) {
@@ -1012,6 +1308,7 @@ function tick(now) {
     layout();
   }
   if (kindOf() === 'intro') introTick(now);
+  if (M.on) modelTick(now);
   if (D.on && D.pp) {
     if (D.walk) {
       const w = D.walk, t = Math.max(0, (now - w.t0) / 280), i = Math.floor(t);   // rAF の時刻は、歩き始めの時刻より前のことがある
@@ -1235,7 +1532,9 @@ function openPanel() {
     const b = document.createElement('button');
     b.textContent = label + (cleared[id] ? '　✓' : '') + (best[id] ? `　（きろく ${best[id]} 個）` : '');
     if (id === cur) b.classList.add('on');
-    b.onclick = () => { $('panel').style.display = 'none'; if (id !== cur) { loadSlot(id); blip(520); } };
+    const ch = CHALLENGES.find(c => c.id === id);
+    if (ch?.need && !cleared[ch.need]) { b.disabled = true; b.style.opacity = .45; b.textContent = label + `　…${CHALLENGES.find(c => c.id === ch.need).name}が できたら ひらく`; }
+    b.onclick = () => { $('panel').style.display = 'none'; if (id !== cur) { loadSlot(id); blip(520); } if (ch?.kind === 'model') openOtehon(); };
     box.appendChild(b);
   };
   add('free', 'じゆうに つくる');
@@ -1272,6 +1571,10 @@ $('clear').onclick = () => {
   save();
 };
 $('zukan').onclick = () => { blip(520); openZukan(); };
+$('otPhoto').onclick = () => { blip(520); openOtehon(); };
+$('otZukan').onclick = () => { blip(520); openOtehonZukan(); };
+$('otKumi').onclick = () => { M.kumi = !M.kumi; $('otKumi').classList.toggle('on', M.kumi); blip(M.kumi ? 620 : 420); updateStatus(); if (M.kumi && M.layer < M.nLayers) say(`いまは ${M.layer + 1}だんめ。光って いる 所を うめてね。`, 'talk'); };
+$('otJudge').onclick = () => { yurui = !yurui; localStorage.setItem(NS + '.yurui', yurui ? '1' : '0'); blip(yurui ? 620 : 420); updateStatus(); say(yurui ? 'ゆるい はんてい: 8わり うまれば できた。' : 'きっちり はんてい: ぜんぶ うめて、目も ぬる。', 'talk'); };
 $('next').onclick = () => {
   for (const c of [...cells.values()]) if (!c.locked) removeCell(c.d.join(','));
   undoStack.length = 0; blip(260); save();
@@ -1391,7 +1694,7 @@ new ResizeObserver(placePP).observe(document.getElementById('bar'));
 document.getElementById('ppImg').addEventListener('load', placePP);   // 絵の大きさが分かってから、もう一度
 addEventListener('resize', placePP); placePP();
 
-window.__tetocta = { D, nodePos, nodeNear, standable, findPath, neighbors, isCell, floorTiles, world, say, canStep, levelOf, keyU, CHALLENGES, targetCells, loadSlot, progress, get target() { return target; }, get cleared() { return cleared; }, images, get sym() { return sym; }, cells, cellAt, cellInfo, valid, addCell, removeCell, save, canon, mirrorCanon, enumShapes, zukanList, boxComplete, NAMED, parseShape, thumb, openZukan, get zukan() { return zukan; }, counts, updateStatus, act, camera, controls, get mode() { return mode; }, setMode, get undoStack() { return undoStack; }, IN, pick, startIntro, endIntro, introOrder, introFlag, get explode() { return explode; } };
+window.__tetocta = { D, nodePos, nodeNear, standable, findPath, neighbors, isCell, floorTiles, world, say, canStep, levelOf, keyU, CHALLENGES, targetCells, loadSlot, progress, get target() { return target; }, get cleared() { return cleared; }, images, get sym() { return sym; }, cells, cellAt, cellInfo, valid, addCell, removeCell, save, canon, mirrorCanon, enumShapes, zukanList, boxComplete, NAMED, parseShape, thumb, openZukan, get zukan() { return zukan; }, counts, updateStatus, act, camera, controls, get mode() { return mode; }, setMode, get undoStack() { return undoStack; }, IN, pick, startIntro, endIntro, introOrder, introFlag, get explode() { return explode; }, OTEHON, M, modelLevel, modelStats, layerOf, openOtehon, openOtehonZukan, get otehonRec() { return otehonRec; }, blockPic, smoothPic, get yurui() { return yurui; }, flyToZukan, hopZukan, get bigKit() { return bigKit; } };
 </script>
 </body>
 </html>

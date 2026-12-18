@@ -29,8 +29,8 @@
 </style>
 <script type="importmap">
 { "imports": {
-  "three": "./lib/three/build/three.module.js",
-  "three/addons/": "./lib/three/examples/jsm/"
+  "three": "./vendor/three/build/three.module.js",
+  "three/addons/": "./vendor/three/examples/jsm/"
 } }
 </script>
 </head>
@@ -42,6 +42,7 @@
 </div>
 <div id="bar">
   <button id="back">← もどる</button>
+  <button id="ita" style="display:none" title="平らな 板を、辺と かどで つなぐ べつの ゲーム">いたぐみ へ →</button>
   <span class="sep"></span>
   <button id="kT" class="on">△ 正四面体だけ</button>
   <button id="kO">◇ 正八面体だけ</button>
@@ -413,6 +414,9 @@ $('clear').onclick = () => {
 };
 $('er').onclick = () => { eraseMode = !eraseMode; $('er').classList.toggle('on', eraseMode); blip(eraseMode ? 300 : 440); hover(null); };
 $('back').onclick = () => { location.href = 'index.html' + location.search + '#play'; };
+// となりの ゲーム「いたぐみ」（game/itagumi）への入り口。そのフォルダが ある時だけ出す（公開用の penpen-sankaku には無い）
+fetch('../itagumi/index.html', { method: 'HEAD' }).then(r => { if (r.ok) $('ita').style.display = ''; }).catch(() => {});
+$('ita').onclick = () => { location.href = '../itagumi/index.html' + location.search; };
 
 /* ───────── まわす ───────── */
 // 全体が入るように、見るまん中と距離を合わせる
