@@ -1,0 +1,1397 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<title>ペンペンのさんかくブロック</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #dfe9ef; font-family: -apple-system, "Hiragino Sans", sans-serif; color: #223; }
+  canvas { display: block; touch-action: none; }
+  #top { position: fixed; left: 12px; top: 10px; pointer-events: none; }
+  #top h1 { font-size: 16px; margin: 0 0 4px; }
+  #count { font-size: 14px; }
+  #hint { font-size: 12px; opacity: .75; margin-top: 4px; max-width: 50vw; }
+  #bar { position: fixed; left: 50%; bottom: 12px; transform: translateX(-50%); display: flex; gap: 8px; align-items: center;
+         background: rgba(255,255,255,.9); padding: 8px 12px; border-radius: 14px; box-shadow: 0 2px 10px rgba(0,0,0,.15); flex-wrap: wrap; justify-content: center; }
+  button { font: inherit; font-size: 14px; border: 2px solid #99a; background: #fff; border-radius: 10px; padding: 6px 12px; cursor: pointer; }
+  button.on { background: #223; color: #fff; border-color: #223; }
+  .sw { width: 30px; height: 30px; padding: 0; border-radius: 50%; border: 3px solid #fff; box-shadow: 0 0 0 1px #99a; }
+  .sw.on { box-shadow: 0 0 0 3px #223; }
+  .sep { width: 1px; height: 26px; background: #ccd; }
+  #view { position: fixed; right: 10px; top: 10px; display: flex; flex-direction: column; gap: 6px; align-items: stretch; z-index: 2;
+          background: rgba(255,255,255,.9); padding: 8px 10px; border-radius: 12px; font-size: 13px; box-shadow: 0 2px 10px rgba(0,0,0,.12); }
+  #view input { width: 110px; vertical-align: middle; }
+  #view button { font-size: 13px; padding: 4px 8px; }
+  #pieces { display: none; gap: 6px; }
+  #pp { position: fixed; left: 10px; bottom: 12px; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; pointer-events: none; z-index: 3; }
+  #pp img { width: 84px; transform-origin: bottom center; }
+  #pp.hop img { animation: hop .5s; }
+  @keyframes hop { 0% { transform: none; } 40% { transform: translateY(-18px) rotate(-6deg); } 100% { transform: none; } }
+  #ppSay { background: #fff; border: 2px solid #223; border-radius: 14px 14px 14px 2px; padding: 6px 10px; font-size: 14px; max-width: 230px; opacity: 0; transition: opacity .2s; }
+  #ppSay.show { opacity: 1; }
+  #tip { position: fixed; pointer-events: none; z-index: 6; background: #223; color: #fff; font-size: 13px; padding: 3px 9px; border-radius: 10px; opacity: 0; transition: opacity .15s; white-space: nowrap; }
+  #tip.show { opacity: .92; }
+  #start { position: fixed; inset: 0; z-index: 8; display: flex; flex-direction: column; align-items: center; justify-content: safe center; overflow-y: auto; padding: 12px 0; box-sizing: border-box; gap: 10px;
+           background: radial-gradient(ellipse at center, rgba(223,233,239,.55) 0%, rgba(223,233,239,.92) 70%); transition: opacity .35s; text-align: center; }
+  #start.hide { opacity: 0; pointer-events: none; }
+  #start .logo { font-size: clamp(26px, 6vw, 44px); font-weight: 800; letter-spacing: .04em; line-height: 1.25; margin: 0; }
+  #start .logo small { display: block; font-size: .42em; font-weight: 600; letter-spacing: .12em; opacity: .7; margin-top: 4px; }
+  #start .hero { position: relative; height: clamp(130px, 26vh, 210px); }
+  #start .hero img { height: 100%; animation: bob 2.4s ease-in-out infinite; transform-origin: bottom center; cursor: pointer; }
+  @keyframes bob { 0%, 100% { transform: translateY(0) rotate(-2deg); } 50% { transform: translateY(-10px) rotate(2deg); } }
+  #start .say { background: #fff; border: 2px solid #223; border-radius: 14px; padding: 6px 12px; font-size: 15px; min-height: 1.4em; }
+  #start .menu { display: flex; flex-direction: column; gap: 8px; width: min(300px, 80vw); margin-top: 4px; }
+  #start .menu button { font-size: 17px; padding: 10px 14px; border-radius: 14px; }
+  #start .menu button.main { background: #223; color: #fff; border-color: #223; }
+  #start .menu button small { display: block; font-size: 12px; opacity: .7; margin-top: 2px; }
+  #start .prog { font-size: 13px; opacity: .75; }
+  @media (max-height: 520px) { #start { gap: 6px; } #start .hero { height: 24vh; } #start .logo { font-size: 24px; } #start .menu { flex-direction: row; flex-wrap: wrap; justify-content: center; width: min(640px, 94vw); } #start .menu button { padding: 6px 12px; font-size: 15px; } }
+  #chName { font-size: 15px; font-weight: 700; margin: 2px 0; }
+  #status { font-size: 14px; margin-top: 2px; }
+  #done { pointer-events: auto; margin-top: 6px; display: none; }
+  #boxrow { font-size: 22px; line-height: 1.2; margin-top: 2px; }
+  #boxrow .t { color: #d98a14; } #boxrow .o { color: #1f5fa8; } #boxrow .used { opacity: .22; }
+  #boxBtns { display: none; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
+  #boxBtns button { pointer-events: auto; }
+  #zgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 8px; }
+  #zgrid div { border: 2px solid #ccd; border-radius: 12px; text-align: center; font-size: 12px; padding: 4px 2px 6px; }
+  #zgrid div.twin { border: 0; padding: 0; font-size: 11px; color: #8a63c9; }
+  #zgrid div.gold { border-color: #e0a800; background: #fff8dc; }
+  #zgrid img { width: 84px; height: 84px; display: block; margin: 0 auto; }
+  #panel { position: fixed; inset: 0; background: rgba(30,40,50,.45); display: none; align-items: center; justify-content: center; z-index: 5; }
+  #panel > div { background: #fff; border-radius: 16px; padding: 16px 18px; width: min(420px, 88vw); max-height: 84vh; overflow: auto; }
+  #panel h2 { font-size: 14px; margin: 12px 0 6px; opacity: .7; }
+  #panel button { display: block; width: 100%; text-align: left; margin: 5px 0; }
+  #banner { position: fixed; left: 50%; top: 32%; transform: translate(-50%, -50%) scale(.6); opacity: 0; pointer-events: none; transition: all .25s;
+            background: #fff; border: 3px solid #223; border-radius: 18px; padding: 14px 26px; text-align: center; z-index: 4; white-space: nowrap; }
+  #banner.show { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+  #banner b { font-size: 26px; display: block; }
+  /* ひかる さんかく（はじめの5ふん）: 文字の出る物は かくす */
+  body.intro #top, body.intro #bar, body.intro #view, body.intro #ppSay, body.intro.introDone #pp { display: none; }
+  #introHome { position: fixed; right: 10px; top: 10px; z-index: 4; display: none; width: 40px; height: 40px; padding: 0; border-radius: 50%; font-size: 18px; opacity: .75; }
+  body.intro #introHome { display: block; }
+  #introEnd { position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); z-index: 4; display: none; flex-direction: column; align-items: center; gap: 10px; }
+  #introEnd.show { display: flex; }
+  #introEnd .cards { display: flex; gap: 10px; }
+  #introEnd .card { width: 104px; padding: 6px 4px 8px; border-radius: 14px; display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: 13px; text-align: center; word-break: keep-all; box-shadow: 0 2px 10px rgba(0,0,0,.15); }
+  #introEnd .card .pic { width: 84px; height: 84px; display: flex; align-items: center; justify-content: center; position: relative; }
+  #introEnd .card .pic img { max-width: 84px; max-height: 84px; }
+  #introAgain { font-size: 16px; box-shadow: 0 2px 10px rgba(0,0,0,.15); }
+  #ppImg { transition: transform .3s; }
+  #pp.nod img { animation: nod .6s; }
+  @keyframes nod { 0% { transform: none; } 30% { transform: rotate(9deg) translateY(5px); } 55% { transform: none; } 75% { transform: rotate(6deg) translateY(3px); } 100% { transform: none; } }
+  #stReplay { position: absolute; right: 8px; bottom: 8px; font-size: 11px; padding: 3px 8px; opacity: .55; border-width: 1px; }
+  @media (max-width: 900px) { #top { max-width: calc(100vw - 150px); } #top h1 { font-size: 15px; } #view { padding: 6px 8px; font-size: 12px; } #view input { width: 64px; } #view button { font-size: 12px; padding: 3px 6px; } #pp img { width: 64px; } #hint { display: none; } .sep { display: none; } #bar { width: calc(100vw - 48px); max-width: 420px; } }
+</style>
+<script type="importmap">
+{ "imports": {
+  "three": "./lib/three/build/three.module.js",
+  "three/addons/": "./lib/three/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+<div id="start" class="hide">
+  <h1 class="logo">ペンペンの<br>さんかくブロック<small>正四面体と 正八面体で すきまなく</small></h1>
+  <div class="hero"><img id="stImg" src="assets/penpen_joy.png" alt="ペンペン"></div>
+  <div class="say" id="stSay">いっしょに つくろう！</div>
+  <div class="menu">
+    <button id="stCont" class="main" style="display:none"></button>
+    <button id="stFree">じゆうに つくる</button>
+    <button id="stCh">課題に ちょうせん<small id="stProg"></small></button>
+    <button id="stOmake">おまけ: 格子なしで つなぐ</button>
+  </div>
+  <button id="stReplay" title="はじめての 5ふんを、さいしょから もういちど（先生用）">さいしょから</button>
+</div>
+<button id="introHome" title="はじめの画面">⌂</button>
+<div id="introEnd">
+  <button id="introAgain">もういちど</button>
+  <div class="cards">
+    <button class="card" id="cardFree"><span class="pic"><img id="cardFreeImg" alt=""></span>じゆうに つくる</button>
+    <button class="card" id="cardBox"><span class="pic" style="font-size:26px;line-height:1.1"><span><span style="color:#d98a14">▲▲</span><br><span style="color:#1f5fa8">◆</span></span></span>ピースばこ</button>
+    <button class="card" id="cardFish"><span class="pic"><img src="assets/penpen_normal.png" alt="" style="max-height:70px;position:absolute;left:4px;bottom:0"><img id="cardFishImg" alt="" style="width:44px;position:absolute;right:2px;top:10px"></span>ペンペンに さかなを</button>
+  </div>
+</div>
+<div id="top">
+  <h1>ペンペンのさんかくブロック</h1>
+  <div id="chName"></div>
+  <div id="count"></div>
+  <div id="status"></div>
+  <button id="done">できた</button>
+  <div id="boxrow"></div>
+  <div id="boxBtns"><button id="ansY">できる</button><button id="ansN">できない</button><button id="zukan">ずかん</button><button id="next">ばらして つぎへ</button></div>
+  <div id="hint">ドラッグで回す・ホイールで寄る・右クリックで消す。</div>
+</div>
+<div id="bar">
+  <button id="home" title="はじめの画面">⌂</button>
+  <button id="chBtn">課題</button>
+  <span class="sep"></span>
+  <button id="mPlace" class="on">置く</button>
+  <button id="mPaint">ぬる</button>
+  <button id="mErase">消す</button>
+  <span class="sep"></span>
+  <span id="pal" style="display:flex;gap:6px"></span>
+  <span class="sep"></span>
+  <button id="sym">対称: なし</button>
+  <span class="sep"></span>
+  <button id="undo">もどす</button>
+  <button id="clear">ぜんぶ消す</button>
+  <button id="auto">形: じどう</button>
+  <span id="pieces"><button id="pT" class="on">△ 正四面体</button><button id="pO">◇ 正八面体</button></span>
+</div>
+<div id="view">
+  <label>ばらす <input id="ex" type="range" min="0" max="100" value="0"></label>
+  <button id="tc">形で色わけ</button>
+  <button id="photo">写真</button>
+</div>
+<div id="pp"><div id="ppSay"></div><img id="ppImg" src="assets/penpen_normal.png" alt="ペンペン"></div>
+<div id="tip"></div>
+<div id="panel"><div id="panelIn"></div></div>
+<div id="banner"><b id="bannerTitle">できた！</b><span id="bannerSub"></span></div>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+/* ───────── 格子 ─────────
+   頂点 = 整数点 (x,y,z) で x+y+z が偶数（面心立方格子・辺の長さ √2）。
+   正八面体 = x+y+z が奇数の点を中心に |x|+|y|+|z| ≤ 1。
+   正四面体 = 単位立方体 1個につき 1個（立方体の偶数の角 4つ）。向きは 2通り。
+   セルの名前 = 中心を2倍した整数 (dx,dy,dz)。全部奇数なら四面体、全部偶数なら八面体。
+   面でとなり合うのは、いつも四面体と八面体。 */
+const RADIUS = 7;          // 床の半径
+// ?test を付けて開くと、保存先を分ける（確かめの操作で、遊んでいる人の作品を消さないため）
+// ?test=名前 で、確かめる人ごとに保存先を分けられる（名前なしの ?test は tetocta_test）
+const TEST = new URLSearchParams(location.search).get('test');
+const NS = TEST === null ? 'tetocta' : 'tetocta_test' + (TEST ? '_' + TEST.replace(/[^a-z0-9]/gi, '') : '');
+const SAVE_KEY = NS + '.v1';
+// まだ一度も遊んでいないか（ひかる さんかくを 自動で出すかに使う。はじめに読み込む前に見る。読めない時は はじめて）
+const FIRST_OPEN = (() => { try { return localStorage.getItem(NS + '.cur') === null; } catch (e) { return true; } })();
+const COLORS = ['#e8b23a', '#d9573f', '#3f8fd9', '#4fae6a', '#8a63c9', '#f2f0e8'];
+
+const odd = n => (n & 1) === 1;
+function cellInfo(d) {
+  const c = [d[0] / 2, d[1] / 2, d[2] / 2];
+  if (odd(d[0])) {
+    const s = (d[0] - 1) / 2 + (d[1] - 1) / 2 + (d[2] - 1) / 2;
+    return { type: odd(s) ? 'TB' : 'TA', center: c };
+  }
+  return { type: 'O', center: c };
+}
+function cellAt(p) {
+  const i = Math.floor(p.x), j = Math.floor(p.y), k = Math.floor(p.z);
+  const fx = p.x - i, fy = p.y - j, fz = p.z - k;
+  for (let a = 0; a < 2; a++) for (let b = 0; b < 2; b++) for (let c = 0; c < 2; c++) {
+    if (!odd(i + a + j + b + k + c)) continue;
+    if (Math.abs(fx - a) + Math.abs(fy - b) + Math.abs(fz - c) < 1) return [2 * (i + a), 2 * (j + b), 2 * (k + c)];
+  }
+  return [2 * i + 1, 2 * j + 1, 2 * k + 1];
+}
+const REL = {
+  TA: [[-.5, -.5, -.5], [.5, .5, -.5], [.5, -.5, .5], [-.5, .5, .5]],
+  TB: [[.5, .5, .5], [-.5, -.5, .5], [-.5, .5, -.5], [.5, -.5, -.5]],
+  O: [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]],
+};
+const FACES = {
+  TA: [[0, 1, 2], [0, 1, 3], [0, 2, 3], [1, 2, 3]],
+  TB: [[0, 1, 2], [0, 1, 3], [0, 2, 3], [1, 2, 3]],
+  O: [[0, 2, 4], [0, 2, 5], [0, 3, 4], [0, 3, 5], [1, 2, 4], [1, 2, 5], [1, 3, 4], [1, 3, 5]],
+};
+function makeGeo(type) {
+  const pos = [];
+  for (const f of FACES[type]) {
+    let [a, b, c] = f.map(i => new THREE.Vector3(...REL[type][i]));
+    const n = new THREE.Vector3().subVectors(b, a).cross(new THREE.Vector3().subVectors(c, a));
+    const cen = new THREE.Vector3().add(a).add(b).add(c);
+    if (n.dot(cen) < 0) [b, c] = [c, b];           // 外向きにそろえる
+    pos.push(a.x, a.y, a.z, b.x, b.y, b.z, c.x, c.y, c.z);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.computeVertexNormals();
+  return g;
+}
+const GEO = { TA: makeGeo('TA'), TB: makeGeo('TB'), O: makeGeo('O') };
+const EDGE = { TA: new THREE.EdgesGeometry(GEO.TA), TB: new THREE.EdgesGeometry(GEO.TB), O: new THREE.EdgesGeometry(GEO.O) };
+
+function valid(d) {
+  const { type, center } = cellInfo(d);
+  let minSum = Infinity;
+  for (const r of REL[type]) minSum = Math.min(minSum, center[0] + r[0] + center[1] + r[1] + center[2] + r[2]);
+  if (minSum < -1e-6) return false;                // 床より下
+  const s = (center[0] + center[1] + center[2]) / 3;
+  const h2 = (center[0] - s) ** 2 + (center[1] - s) ** 2 + (center[2] - s) ** 2;   // 床に沿った距離²
+  return h2 < RADIUS * RADIUS;
+}
+
+/* ───────── 画面 ───────── */
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+document.body.appendChild(renderer.domElement);
+const scene = new THREE.Scene();
+scene.background = new THREE.Color('#dfe9ef');
+const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 200);
+camera.position.set(8, 9, 12);
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.target.set(0, 1.2, 0);
+controls.maxPolarAngle = Math.PI * 0.495;
+controls.minDistance = 3; controls.maxDistance = 40;
+controls.update();
+scene.add(new THREE.HemisphereLight(0xffffff, 0x8899aa, 1.5));
+const sun = new THREE.DirectionalLight(0xffffff, 1.6); sun.position.set(6, 14, 4); scene.add(sun);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+Object.assign(sun.shadow.camera, { left: -13, right: 13, top: 13, bottom: -13, near: 0.5, far: 50 });
+sun.shadow.bias = -0.0005; sun.shadow.normalBias = 0.03;
+
+// 格子の (1,1,1) を上に向ける → 床は正三角形の網になる
+const world = new THREE.Group();
+world.quaternion.setFromUnitVectors(new THREE.Vector3(1, 1, 1).normalize(), new THREE.Vector3(0, 1, 0));
+scene.add(world);
+world.updateMatrixWorld(true);
+const UP = new THREE.Vector3(1, 1, 1).normalize();
+
+const floorTiles = [];      // 床の三角。その上にのるセルの名前で持つ
+// 床: 三角形の網。四面体が付く三角と八面体が付く三角を、うすく色分けする
+let floor;
+{
+  const pos = [], col = [], line = [];
+  const u = [1, -1, 0], v = [1, 0, -1];
+  const cT = new THREE.Color('#f4f7f9'), cO = new THREE.Color('#e6edf1');
+  const N = 12;
+  for (let a = -N; a <= N; a++) for (let b = -N; b <= N; b++) {
+    const P = [a * u[0] + b * v[0], a * u[1] + b * v[1], a * u[2] + b * v[2]];
+    const Pu = P.map((x, i) => x + u[i]), Pv = P.map((x, i) => x + v[i]), Puv = Pu.map((x, i) => x + v[i]);
+    for (const tri of [[P, Pu, Pv], [Pu, Puv, Pv]]) {
+      const cen = new THREE.Vector3(...tri[0]).add(new THREE.Vector3(...tri[1])).add(new THREE.Vector3(...tri[2])).divideScalar(3);
+      const d = cellAt(cen.clone().addScaledVector(UP, 0.05));
+      if (!valid(d)) continue;
+      floorTiles.push(d);
+      const c = odd(d[0]) ? cT : cO;
+      for (const q of tri) { pos.push(...q); col.push(c.r, c.g, c.b); }
+      line.push(...tri[0], ...tri[1], ...tri[1], ...tri[2], ...tri[2], ...tri[0]);
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  g.computeVertexNormals();
+  floor = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 }));
+  floor.receiveShadow = true;
+  world.add(floor);
+  const lg = new THREE.BufferGeometry();
+  lg.setAttribute('position', new THREE.Float32BufferAttribute(line, 3));
+  world.add(new THREE.LineSegments(lg, new THREE.LineBasicMaterial({ color: 0x9fb0bc })));
+}
+
+/* ───────── ブロック ───────── */
+const cells = new Map();            // "dx,dy,dz" → { d, color, mesh }
+const meshes = [];
+const mats = COLORS.map(c => new THREE.MeshLambertMaterial({ color: c }));
+const edgeMat = new THREE.LineBasicMaterial({ color: 0x223344, transparent: true, opacity: 0.55 });
+const undoStack = [];
+let color = 0, mode = 'place';
+
+const TYPE_MATS = { T: new THREE.MeshLambertMaterial({ color: '#f0a93b' }), O: new THREE.MeshLambertMaterial({ color: '#4a90d9' }) };
+let typeColor = false;      // 形で色わけ（四面体と八面体を2色で見る）
+let explode = 0;            // ばらす（0〜1）
+// 正八面体は同じ色でも少し濃くして、ぜんぶが正四面体に見えないようにする
+const matsO = COLORS.map(c => new THREE.MeshLambertMaterial({ color: new THREE.Color(c).multiplyScalar(0.55) }));
+const matFor = c => typeColor ? TYPE_MATS[odd(c.d[0]) ? 'T' : 'O'] : (odd(c.d[0]) ? mats : matsO)[c.color];
+function addCell(d, c, pop = true, locked = false) {
+  const key = d.join(',');
+  if (cells.has(key) || !valid(d)) return false;
+  if (D.on && (D.block.has(key) || D.water.has(key))) return false;   // ペンペンとさかなの場所・水の上
+  const { type, center } = cellInfo(d);
+  const cell = { d, color: c, center, locked };
+  const m = new THREE.Mesh(GEO[type], matFor(cell));
+  m.position.set(...center);
+  m.castShadow = m.receiveShadow = true;
+  m.add(new THREE.LineSegments(EDGE[type], edgeMat));
+  m.userData = { key, t0: pop ? performance.now() : 0 };
+  world.add(m); meshes.push(m);
+  m.updateMatrixWorld(true);        // 描画を待たずに、次のクリックで当たるようにする
+  cell.mesh = m;
+  cells.set(key, cell);
+  return true;
+}
+// ばらす: 全体のまん中から外へ、同じ割合で動かす（もどせば、すきまなく元にもどる）
+function layout() {
+  if (!cells.size) return;
+  const C = [0, 0, 0];
+  for (const c of cells.values()) for (let i = 0; i < 3; i++) C[i] += c.center[i] / cells.size;
+  const h = (C[0] + C[1] + C[2]) / 3; for (let i = 0; i < 3; i++) C[i] -= h;      // まん中は床の上に取る（床の下へは行かない）
+  for (const c of cells.values()) {
+    c.mesh.position.set(...c.center.map((x, i) => x + (x - C[i]) * explode * 1.3));
+    c.mesh.updateMatrixWorld(true);
+  }
+}
+function removeCell(key) {
+  const c = cells.get(key); if (!c) return null;
+  world.remove(c.mesh); meshes.splice(meshes.indexOf(c.mesh), 1);
+  cells.delete(key);
+  return c;
+}
+function counts() {
+  let t = 0, o = 0;
+  for (const c of cells.values()) odd(c.d[0]) ? t++ : o++;
+  return [t, o];
+}
+function save() {
+  if (cur !== 'intro') localStorage.setItem(slotKey(cur), JSON.stringify([...cells.values()].map(c => [...c.d, c.color])));   // ひかる さんかくは、のこさない（開き直すと はじめから）
+  const [t, o] = counts();
+  document.getElementById('count').textContent = `正四面体 ${t}　正八面体 ${o}`;
+  if (explode > 0) layout();
+  updateStatus();
+}
+
+/* ───────── 課題 ─────────
+   shape   : 目標の形（うすい線）を、すきまなく・はみ出さずに埋めると達成。
+   hole    : 埋まった形に穴があいている。四面体か八面体かを自分で選んで、合う方だけがはまる。
+   deliver : ペンペンが歩いて さかなに届くように、足場を作る。
+   theme   : お題だけ。判定はせず、作った人が「できた」を押す。
+   目標は格子の面で切った形だけなので、どのブロックも「全部入る」か「全部外」になる（中心で判定してよい）。 */
+function det3(a, b, c) { return a[0] * (b[1] * c[2] - b[2] * c[1]) - a[1] * (b[0] * c[2] - b[2] * c[0]) + a[2] * (b[0] * c[1] - b[1] * c[0]); }
+// 点 p を、o から出る3本の辺 u,v,w の何倍ずつかに直す（クラメルの公式）
+function coords(p, o, u, v, w) {
+  const q = [p[0] - o[0], p[1] - o[1], p[2] - o[2]], Dt = det3(u, v, w);
+  return [det3(q, v, w) / Dt, det3(u, q, w) / Dt, det3(u, v, q) / Dt];
+}
+const EPS = 1e-6;
+const inTetra = n => p => { const [a, b, c] = coords(p, [0, 0, 0], [n, 0, -n], [0, n, -n], [n, n, 0]); return a > EPS && b > EPS && c > EPS && a + b + c < 1 - EPS; };
+const inOcta = n => p => Math.abs(p[0]) + Math.abs(p[1] - n) + Math.abs(p[2]) < n - EPS;
+const inBox = n => p => coords(p, [0, 0, 0], [1, -1, 0], [1, 0, -1], [0, 1, 1]).every(t => t > EPS && t < n - EPS);
+
+const isCell = d => {
+  const a = odd(d[0]), b = odd(d[1]), c = odd(d[2]);
+  return (a && b && c) || (!a && !b && !c && odd((d[0] + d[1] + d[2]) / 2));
+};
+const OFFS = [-1, 1].flatMap(x => [-1, 1].flatMap(y => [-1, 1].map(z => [x, y, z])));
+// 面でとなり合うセル（四面体なら八面体4つ、八面体なら四面体8つ）
+const neighbors = d => OFFS.map(o => [d[0] + o[0], d[1] + o[1], d[2] + o[2]]).filter(isCell);
+
+/* 立てる場所 = 水平な三角。その三角の「上にのるセル」の名前で呼ぶ（正八面体か、上向きの正四面体）。
+   三角の下のセルは、名前から (1,1,1) を引いたもの。 */
+const H = 2 / Math.sqrt(3);          // 1だんの高さ
+function nodePos(U) {
+  const { type, center } = cellInfo(U), k = type === 'O' ? 1 / 3 : 1 / 6;
+  return new THREE.Vector3(center[0] - k, center[1] - k, center[2] - k);
+}
+function tileVerts(U) {
+  const { type, center: c } = cellInfo(U);
+  const o = type === 'O' ? [[-1, 0, 0], [0, -1, 0], [0, 0, -1]] : [[.5, -.5, -.5], [-.5, .5, -.5], [-.5, -.5, .5]];
+  return o.map(v => [c[0] + v[0], c[1] + v[1], c[2] + v[2]]);
+}
+// 高さ m だんで、上から見て (x,z) にいちばん近い立てる場所
+function nodeNear(m, x, z) {
+  const p = world.worldToLocal(new THREE.Vector3(x, m * H, z));
+  const c = [Math.round(p.x * 2), Math.round(p.y * 2), Math.round(p.z * 2)];
+  let bestU = null, bd = 1e9;
+  for (let a = c[0] - 6; a <= c[0] + 6; a++) for (let b = c[1] - 6; b <= c[1] + 6; b++) for (let e = c[2] - 6; e <= c[2] + 6; e++) {
+    const d = [a, b, e];
+    if (!isCell(d) || a + b + e !== (odd(a) ? 4 * m + 1 : 4 * m + 2)) continue;
+    const dist = nodePos(d).distanceTo(p);
+    if (dist < bd) { bd = dist; bestU = d; }
+  }
+  return bestU;
+}
+
+const CHALLENGES = [
+  // ピースばこ: はこの中のピースを全部使って、面で1つにつなげる（box = [正四面体の数, 正八面体の数]）
+  //   all  : できる形を全部さがす。 goal : 名前のある形を作る。 ask : 「つながる？」の問い（true = できる）
+  { id: 'p1', kind: 'box', group: 'ピースばこ', name: '△1こ ◇2こ', box: [1, 2], all: true },
+  { id: 'p2', kind: 'box', group: 'ピースばこ', name: '△2こ ◇1こ', box: [2, 1], all: true },
+  { id: 'p3', kind: 'box', group: 'ピースばこ', name: '△3こ だけで つながる？', box: [3, 0], ask: false, why: '正四面体どうしは 面で くっつかないんだ。あいだに 正八面体が いる。' },
+  { id: 'p4', kind: 'box', group: 'ピースばこ', name: '△4こ ◇1こ', box: [4, 1], goal: 't2', zukan: true },
+  { id: 'p5', kind: 'box', group: 'ピースばこ', name: '△1こ ◇4こで つながる？', box: [1, 4], ask: true },
+  { id: 'p6', kind: 'box', group: 'ピースばこ', name: '△1こ ◇5こで つながる？', box: [1, 5], ask: false, why: '正四面体の 面は 4つ。5こめの 正八面体は つく ところが ない。' },
+  { id: 'p7', kind: 'box', group: 'ピースばこ', name: '△2こ ◇2こ', box: [2, 2], all: true },
+  { id: 'p8', kind: 'box', group: 'ピースばこ', name: 'ほし（△8こ ◇1こ）', box: [8, 1], goal: 'star' },
+  { id: 'p9', kind: 'box', group: 'ピースばこ', name: '△9こ ◇1こで つながる？', box: [9, 1], ask: false, why: '正八面体の 面は 8つ。9こめの 正四面体は つく ところが ない。' },
+  { id: 'p10', kind: 'box', group: 'ピースばこ', name: '2ばいの 正八面体（△8こ ◇6こ）', box: [8, 6], goal: 'o2' },
+  { id: 't2', kind: 'shape', group: 'かたちを つくる', name: '2ばいの 正四面体', inside: inTetra(2) },
+  { id: 'o2', kind: 'shape', group: 'かたちを つくる', name: '2ばいの 正八面体', inside: inOcta(2) },
+  { id: 't3', kind: 'shape', group: 'かたちを つくる', name: '3ばいの 正四面体', inside: inTetra(3) },
+  { id: 'b1', kind: 'shape', group: 'すきまなく うめる', name: 'ななめの はこ', inside: inBox(1) },
+  { id: 'b2', kind: 'shape', group: 'すきまなく うめる', name: 'はこ 8こぶん', inside: inBox(2) },
+  { id: 'b3', kind: 'shape', group: 'すきまなく うめる', name: 'はこ 27こぶん', inside: inBox(3) },
+  { id: 'h1', kind: 'hole', group: 'あなを ふさぐ', name: 'あな 4つ', inside: inBox(2), holes: 4 },
+  { id: 'h2', kind: 'hole', group: 'あなを ふさぐ', name: 'あな 6つ', inside: inOcta(2), holes: 6 },
+  { id: 'h3', kind: 'hole', group: 'あなを ふさぐ', name: 'あな 12こ', inside: inBox(3), holes: 12 },
+  // 下の6つは、解けることを総当たり・道さがしで確かめてある（最少の目安: 1・2・3・3・7・8個）
+  { id: 'd1', kind: 'deliver', group: 'ペンペンに さかなを', name: '1だん 上', start: [-1.6, 0.3], fish: [[1, 0.6, 0.3]] },
+  { id: 'd4', kind: 'deliver', group: 'ペンペンに さかなを', name: '川の むこう', start: [-2.6, 0], fish: [[0, 2.6, 0]], water: (x, z) => Math.abs(x) < 0.75 },
+  { id: 'd2', kind: 'deliver', group: 'ペンペンに さかなを', name: '2だん 上', start: [-2, 0], fish: [[2, 1, 0]] },
+  { id: 'd5', kind: 'deliver', group: 'ペンペンに さかなを', name: '池の 小島', start: [-3, 0], fish: [[0, 1.5, 0], [1, -1.5, 1.5]], water: (x, z) => { const r = Math.hypot(x - 1.5, z); return r > 0.5 && r < 1.7; } },
+  { id: 'd3', kind: 'deliver', group: 'ペンペンに さかなを', name: 'さかな 2ひき', start: [-2.5, -1], fish: [[1, -0.3, -1.6], [3, 1.6, 1]] },
+  { id: 'd6', kind: 'deliver', group: 'ペンペンに さかなを', name: '4だん 上', start: [-2, 0], fish: [[4, 1.5, 0]] },
+  { id: 'fish', kind: 'theme', group: 'いきものを つくる', name: 'さかな' },
+  { id: 'bird', kind: 'theme', group: 'いきものを つくる', name: 'とり' },
+  { id: 'turtle', kind: 'theme', group: 'いきものを つくる', name: 'かめ' },
+  { id: 'giraffe', kind: 'theme', group: 'いきものを つくる', name: 'きりん' },
+  { id: 'dino', kind: 'theme', group: 'いきものを つくる', name: 'きょうりゅう' },
+];
+function targetCells(inside) {
+  const out = [];
+  for (let x = -16; x <= 16; x++) for (let y = -16; y <= 16; y++) for (let z = -16; z <= 16; z++) {
+    if (isCell([x, y, z]) && inside([x / 2, y / 2, z / 2])) out.push([x, y, z]);
+  }
+  return out;
+}
+const slotKey = id => id === 'free' ? SAVE_KEY : SAVE_KEY + '.' + id;
+let cur = 'free', target = new Map(), wasDone = false, pieceSel = 'T', demoT0 = 0;
+// 形を自分で選ぶか（「あなを ふさぐ」では、いつも自分で選ぶ）
+let chooseMode = localStorage.getItem(NS + '.choose') === '1';
+const choosing = () => (chooseMode || kindOf() === 'hole') && kindOf() !== 'intro';
+let cleared = {}, best = {};
+try { cleared = JSON.parse(localStorage.getItem(NS + '.cleared') || '{}'); } catch (e) {}
+try { best = JSON.parse(localStorage.getItem(NS + '.best') || '{}'); } catch (e) {}
+const targetGroup = new THREE.Group(); world.add(targetGroup);
+const deliverGroup = new THREE.Group(); world.add(deliverGroup);
+const wireMat = new THREE.LineBasicMaterial({ color: 0x223344, transparent: true, opacity: 0.65 });
+const curCh = () => CHALLENGES.find(c => c.id === cur);
+const kindOf = () => cur === 'intro' ? 'intro' : curCh()?.kind || 'free';
+
+// 形の名前の札（置く前の予告と、置いた直後に出す）
+let tipTimer = 0;
+const shapeName = d => odd(d[0]) ? '正四面体' : '正八面体';
+const shapeMark = d => odd(d[0]) ? '△ 正四面体' : '◇ 正八面体';
+let octaNotes = 0;      // 「正八面体が入った」を、ペンペンが言った回数
+function showTip(ev, text, ms = 0) {
+  const el = document.getElementById('tip');
+  clearTimeout(tipTimer);
+  if (!text) { el.classList.remove('show'); return; }
+  el.textContent = text;
+  el.style.background = text.includes('八') ? '#1f5fa8' : '#223';      // 正八面体のときは青い札
+  el.style.left = Math.max(4, Math.min(ev.clientX + 16, innerWidth - el.offsetWidth - 8)) + 'px';
+  el.style.top = Math.min(ev.clientY + 18, innerHeight - el.offsetHeight - 8) + 'px';
+  el.classList.add('show');
+  if (ms) tipTimer = setTimeout(() => el.classList.remove('show'), ms);
+}
+
+/* ───────── ペンペン（案内）───────── */
+let sayTimer = 0;
+function say(text, pose = 'talk', ms = 4000) {
+  const pp = document.getElementById('pp'), b = document.getElementById('ppSay'), img = document.getElementById('ppImg');
+  img.src = `assets/penpen_${pose}.png`;
+  b.textContent = text; b.classList.add('show');
+  pp.classList.remove('hop'); void pp.offsetWidth; pp.classList.add('hop');
+  clearTimeout(sayTimer);
+  sayTimer = setTimeout(() => { b.classList.remove('show'); img.src = 'assets/penpen_normal.png'; }, ms);
+}
+// 合わない形を選んだとき: 選んだ形が赤くふるえて消える
+const fx = [];
+function reject(d) {
+  const m = new THREE.Mesh(pieceSel === 'O' ? GEO.O : GEO.TA, new THREE.MeshBasicMaterial({ color: 0xd02020, transparent: true, opacity: 0.6 }));
+  m.position.set(...cellInfo(d).center); m.scale.setScalar(0.8); world.add(m);
+  fx.push({ m, t0: performance.now(), base: m.position.clone() });
+  blip(140); say(`ここは ${shapeName(d)}しか 入らないよ。`, 'sad');
+}
+
+/* ───────── ペンペンに さかなを ───────── */
+const D = { on: false, start: '', fish: [], water: new Set(), block: new Set(), node: '', walk: null, peak: 0, pp: null };
+const keyU = k => k.split(',').map(Number);
+const ppTex = new THREE.TextureLoader().load('assets/penpen_normal.png'); ppTex.colorSpace = THREE.SRGBColorSpace;
+function fishTexture() {
+  const c = document.createElement('canvas'); c.width = 160; c.height = 100;
+  const g = c.getContext('2d');
+  g.lineWidth = 6; g.lineJoin = 'round'; g.strokeStyle = '#111'; g.fillStyle = '#fff';
+  g.beginPath(); g.moveTo(118, 50); g.lineTo(150, 22); g.lineTo(150, 78); g.closePath(); g.fill(); g.stroke();      // 尾
+  g.beginPath(); g.ellipse(70, 50, 56, 32, 0, 0, Math.PI * 2); g.fill(); g.stroke();                                   // 体
+  g.beginPath(); g.arc(40, 42, 5, 0, Math.PI * 2); g.fillStyle = '#111'; g.fill();                                     // 目
+  g.beginPath(); g.arc(62, 50, 22, -0.9, 0.9); g.stroke();                                                             // えら
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+const fishTex = fishTexture();
+function setupDeliver(ch) {
+  D.on = true; D.walk = null; D.peak = 0;
+  D.start = nodeNear(0, ...ch.start).join(',');
+  D.fish = ch.fish.map(([m, x, z]) => {
+    const U = nodeNear(m, x, z);
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: fishTex, alphaTest: 0.1 }));
+    sp.scale.set(0.96, 0.6, 1); deliverGroup.add(sp);
+    return { key: U.join(','), U, got: false, sp };
+  });
+  D.block = new Set([D.start, ...D.fish.map(f => f.key)]);
+  D.water = new Set();
+  if (ch.water) {
+    const pos = [];
+    for (const U of floorTiles) {
+      const k = U.join(','), w = world.localToWorld(nodePos(U));
+      if (D.block.has(k) || !ch.water(w.x, w.z)) continue;
+      D.water.add(k);
+      for (const v of tileVerts(U)) pos.push(...v);
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    const wm = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: 0x6fb7e6, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }));
+    deliverGroup.add(wm);
+  }
+  D.pp = new THREE.Sprite(new THREE.SpriteMaterial({ map: ppTex, alphaTest: 0.1 }));
+  D.pp.center.set(0.5, 0.03); D.pp.scale.set(1.14, 1.3, 1);
+  deliverGroup.add(D.pp);
+  resetDeliver();
+}
+function resetDeliver() {
+  D.walk = null; D.peak = 0; D.node = D.start;
+  for (const f of D.fish) { f.got = false; f.sp.visible = true; }
+  D.pp.position.copy(nodePos(keyU(D.start)));
+}
+const levelOf = p => Math.round((p.x + p.y + p.z) / 2);
+function standable() {
+  const m = new Map();
+  for (const U of floorTiles) { const k = U.join(','); if (!cells.has(k) && !D.water.has(k)) m.set(k, U); }
+  for (const c of cells.values()) {
+    const U = [c.d[0] + 1, c.d[1] + 1, c.d[2] + 1];       // このブロックの上の面（上向きの四面体には、上の面が無い）
+    if (isCell(U) && !cells.has(U.join(','))) m.set(U.join(','), U);
+  }
+  return m;
+}
+// 歩ける: 同じ高さなら辺でとなりの三角へ。1だん上下なら、ななめとなりの三角へ
+function canStep(a, b) {
+  const dl = Math.abs(levelOf(a) - levelOf(b)), dist = a.distanceTo(b);
+  return dl === 0 ? dist < 0.9 : dl === 1 && dist < 1.45;
+}
+function findPath(from) {
+  const S = standable();
+  if (!S.has(from)) return null;
+  const keys = [...S.keys()], pos = new Map(keys.map(k => [k, nodePos(S.get(k))]));
+  const goals = new Set(D.fish.filter(f => !f.got).map(f => f.key));
+  const prev = new Map([[from, null]]), q = [from];
+  while (q.length) {
+    const a = q.shift();
+    if (goals.has(a)) { const path = []; for (let k = a; k; k = prev.get(k)) path.unshift(k); return path; }
+    const pa = pos.get(a);
+    for (const b of keys) if (!prev.has(b) && canStep(pa, pos.get(b))) { prev.set(b, a); q.push(b); }
+  }
+  return null;
+}
+function updateDeliver() {
+  const mine = cells.size;
+  D.peak = Math.max(D.peak, mine);
+  const got = D.fish.filter(f => f.got).length;
+  document.getElementById('status').textContent = `さかな ${got} / ${D.fish.length}　ブロック ${mine} 個` + (best[cur] ? `　きろく ${best[cur]} 個` : '');
+  if (D.walk) {
+    // 歩いている途中に足場が変わったら、まだ歩ける道か確かめる。歩けなければ、いる所から見直す
+    const S = standable(), w = D.walk, i = Math.min(w.path.length - 1, Math.max(0, Math.floor((performance.now() - w.t0) / 280)));
+    if (w.path.slice(i).every(k => S.has(k))) return;
+    D.node = S.has(w.path[i]) ? w.path[i] : D.start;
+    D.pp.position.copy(nodePos(keyU(D.node)));
+    D.walk = null;
+  }
+  if (!standable().has(D.node)) { D.node = D.start; D.pp.position.copy(nodePos(keyU(D.start))); }
+  if (got === D.fish.length) return;
+  const path = findPath(D.node);
+  if (path && path.length > 1) D.walk = { path, t0: performance.now() };
+}
+function arrive() {
+  const w = D.walk; D.walk = null;
+  const last = w.path[w.path.length - 1];
+  if (!standable().has(last)) { D.node = D.start; D.pp.position.copy(nodePos(keyU(D.start))); updateDeliver(); return; }   // 念のため
+  D.node = last;
+  D.pp.position.copy(nodePos(keyU(D.node)));
+  const f = D.fish.find(f => f.key === D.node && !f.got);
+  if (f) { f.got = true; f.sp.visible = false; blip(880); setTimeout(() => blip(1175), 90); }
+  if (D.fish.every(f => f.got)) {
+    if (!best[cur] || D.peak < best[cur]) { best[cur] = D.peak; localStorage.setItem(NS + '.best', JSON.stringify(best)); }
+    celebrate(`ブロック ${D.peak} 個`);
+  } else if (f) say('おいしい！ もう 1ぴき。', 'joy');
+  updateDeliver();
+}
+
+/* ───────── ピースばこ ─────────
+   同じ形かどうか: 回転24通り（座標の入れかえと符号で、行列式が +1 の物）それぞれで、
+   一番小さいセルを種類ごとの基準（◇(2,0,0)・TA(1,1,1)・TB(1,1,-1)）へずらして並べ、文字にして一番小さい物を「形の名前」にする。
+   鏡の形（ふたご）は、全部の座標の符号を逆にして同じ事をする。 */
+const ROTS = [];
+for (const p of [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]]) for (const sx of [1, -1]) for (const sy of [1, -1]) for (const sz of [1, -1]) {
+  const s = [sx, sy, sz], M = [0, 1, 2].map(i => [0, 1, 2].map(j => j === p[i] ? s[i] : 0));
+  if (det3(M[0], M[1], M[2]) === 1) ROTS.push({ p, s });
+}
+const cmpD = (a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2];
+function canon(list) {
+  let bestS = null;
+  for (const { p, s } of ROTS) {
+    const r = list.map(d => [s[0] * d[p[0]], s[1] * d[p[1]], s[2] * d[p[2]]]).sort(cmpD), f = r[0];
+    const base = !odd(f[0]) ? [2, 0, 0] : cellInfo(f).type === 'TA' ? [1, 1, 1] : [1, 1, -1];
+    const str = r.map(d => [0, 1, 2].map(i => d[i] + base[i] - f[i]).join(',')).join(';');
+    if (bestS === null || str < bestS) bestS = str;
+  }
+  return bestS;
+}
+const parseShape = c => c.split(';').map(k => k.split(',').map(Number));
+const mirrorCanon = c => canon(parseShape(c).map(d => d.map(x => -x)));
+// 正四面体 T こ・正八面体 O こ（O は1こ以上）で、面でつながる形を全部（回転で同じ物は1つ）
+const enumCache = {};
+function enumShapes(T, O) {
+  const id = T + ',' + O;
+  if (enumCache[id]) return enumCache[id];
+  let level = new Set([canon([[2, 0, 0]])]);
+  for (let n = 1; n < T + O; n++) {
+    const next = new Set();
+    for (const c of level) {
+      const list = parseShape(c), have = new Set(c.split(';'));
+      const t = list.filter(d => odd(d[0])).length, o = list.length - t;
+      for (const d of list) for (const nb of neighbors(d)) {
+        if (have.has(nb.join(',')) || (odd(nb[0]) ? t >= T : o >= O)) continue;
+        next.add(canon([...list, nb]));
+      }
+    }
+    level = next;
+  }
+  // 数が合う物だけ（途中で片方だけ先に使い切る事があるため）
+  return enumCache[id] = [...level].filter(c => parseShape(c).filter(d => odd(d[0])).length === T).sort();
+}
+const NAMED = {
+  t2: { name: '2ばいの 正四面体', canon: () => canon(targetCells(inTetra(2))) },
+  o2: { name: '2ばいの 正八面体', canon: () => canon(targetCells(inOcta(2))) },
+  b1: { name: 'ななめの はこ', canon: () => canon(targetCells(inBox(1))) },
+  star: { name: 'ほし', canon: () => canon([[2, 0, 0], ...neighbors([2, 0, 0])]) },
+};
+for (const n of Object.values(NAMED)) { let c; const f = n.canon; n.canon = () => c || (c = f()); }
+const shapeTitle = c => Object.values(NAMED).find(n => n.canon() === c)?.name;
+let zukan = {};
+try { zukan = JSON.parse(localStorage.getItem(NS + '.zukan') || '{}'); } catch (e) {}
+const hasZukan = ch => !!(ch && ch.kind === 'box' && (ch.all || ch.zukan));
+// ずかんに並べる順: 名前のある形を先に。ふたご（鏡の形）は隣に
+function zukanList(ch) {
+  const all = enumShapes(...ch.box), goal = ch.goal && NAMED[ch.goal].canon(), out = [];
+  const push = c => { if (!out.includes(c) && all.includes(c)) { out.push(c); const m = mirrorCanon(c); if (m !== c) push(m); } };
+  if (goal) push(goal);
+  for (const c of all) if (shapeTitle(c)) push(c);
+  for (const c of all) push(c);
+  return out;
+}
+function boxConnected() {
+  const keys = [...cells.keys()]; if (!keys.length) return false;
+  const seen = new Set([keys[0]]), q = [cells.get(keys[0]).d];
+  while (q.length) for (const nb of neighbors(q.pop())) { const k = nb.join(','); if (cells.has(k) && !seen.has(k)) { seen.add(k); q.push(nb); } }
+  return seen.size === keys.length;
+}
+function boxComplete() {
+  const ch = curCh(); if (!ch || ch.kind !== 'box') return false;
+  const [t, o] = counts();
+  return t === ch.box[0] && o === ch.box[1] && boxConnected();
+}
+function flash(title, sub) {
+  document.getElementById('bannerTitle').textContent = title;
+  document.getElementById('bannerSub').textContent = sub;
+  const b = document.getElementById('banner');
+  b.classList.add('show');
+  clearTimeout(bannerTimer);
+  bannerTimer = setTimeout(() => b.classList.remove('show'), 2600);
+  [659, 880].forEach((f, i) => setTimeout(() => blip(f), i * 110));
+}
+function onBoxComplete() {
+  const ch = curCh(), cn = canon([...cells.values()].map(c => c.d));
+  const goal = ch.goal && NAMED[ch.goal], isGoal = goal && goal.canon() === cn;
+  if (ch.ask !== undefined) { if (ch.ask) celebrate('ぜんぶ つかって 1つに つながった'); return; }
+  if (hasZukan(ch)) {
+    const found = zukan[ch.id] = zukan[ch.id] || [], list = zukanList(ch), isNew = !found.includes(cn);
+    if (isNew) { found.push(cn); localStorage.setItem(NS + '.zukan', JSON.stringify(zukan)); }
+    const title = shapeTitle(cn);
+    if (isGoal && !cleared[cur]) celebrate(goal.name);
+    else if (ch.all && isNew && found.length === list.length) celebrate(`${list.length}しゅるい ぜんぶ 見つけた`);
+    else if (isNew) { flash('あたらしい 形！', (title ? title + '　' : '') + `ずかん ${found.length} / ${list.length}`); say(goal && !cleared[cur] ? `ずかんに のったよ。${goal.name}も つくれるかな？` : 'ずかんに のったよ。ほかの 形も あるかな？', 'joy', 5000); }
+    else { blip(330); say(title ? `${title}。もう 見つけたよ。` : 'その形は もう 見つけたよ。むきを かえただけの 形は 同じだよ。', 'think', 5000); }
+    return;
+  }
+  if (isGoal) celebrate(goal.name);
+  else if (goal) { blip(330); say(`つながったね。でも ${goal.name}とは ちがう 形だよ。`, 'think', 5000); }
+}
+function updateBox() {
+  const ch = curCh(), [t, o] = counts(), [T, O] = ch.box;
+  const row = (n, N, on, off, cls) => `<span class="${cls}">${on.repeat(Math.max(0, N - n))}<span class="used">${off.repeat(Math.min(n, N))}</span></span>`;
+  document.getElementById('boxrow').innerHTML = row(t, T, '▲', '△', 't') + (T && O ? '　' : '') + row(o, O, '◆', '◇', 'o');
+  const full = t === T && o === O, complete = full && boxConnected();
+  if (complete && !wasDone) onBoxComplete();      // ずかんの数を書く前に、見つけた形を数える
+  wasDone = complete;
+  let text = ch.ask !== undefined ? 'はこの ピースを ぜんぶ つかって、1つに つなげられる？'
+    : hasZukan(ch) ? `ずかん ${(zukan[ch.id] || []).length} / ${zukanList(ch).length}` + (ch.goal ? `　めあて: ${NAMED[ch.goal].name}` : '')
+    : `めあて: ${NAMED[ch.goal].name}`;
+  if (complete) text += '　つながった！';
+  else if (full) text += '　まだ 1つに つながって いないよ。';
+  document.getElementById('status').textContent = text;
+  document.getElementById('ansY').style.display = document.getElementById('ansN').style.display = ch.ask !== undefined && !complete ? '' : 'none';
+  document.getElementById('zukan').style.display = hasZukan(ch) ? '' : 'none';
+  document.getElementById('next').style.display = complete ? '' : 'none';
+}
+// ずかんの小さな絵（別の小さい renderer で描く）。dark = まだ見つけていない形の黒い影
+let thumbKit = null;
+const thumbCache = {};
+function thumb(c, dark) {
+  const id = (dark ? 'd' : 'f') + c;
+  if (thumbCache[id]) return thumbCache[id];
+  if (!thumbKit) {
+    const r = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
+    r.setSize(168, 168, false);
+    const sc = new THREE.Scene(), cam = new THREE.PerspectiveCamera(30, 1, 0.1, 100), g = new THREE.Group();
+    sc.add(new THREE.HemisphereLight(0xffffff, 0x8899aa, 1.6));
+    const l = new THREE.DirectionalLight(0xffffff, 1.4); l.position.set(6, 14, 4); sc.add(l);
+    g.quaternion.copy(world.quaternion); sc.add(g);
+    thumbKit = { r, sc, cam, g, black: new THREE.MeshBasicMaterial({ color: 0x1b2430 }) };
+  }
+  const { r, sc, cam, g, black } = thumbKit;
+  g.clear();
+  const list = parseShape(c), mid = new THREE.Vector3();
+  for (const d of list) {
+    const { type, center } = cellInfo(d);
+    const m = new THREE.Mesh(GEO[type], dark ? black : TYPE_MATS[type === 'O' ? 'O' : 'T']);
+    m.position.set(...center);
+    if (!dark) m.add(new THREE.LineSegments(EDGE[type], edgeMat));
+    g.add(m); mid.add(m.position);
+  }
+  mid.divideScalar(list.length);
+  let rad = 0;
+  for (const m of g.children) rad = Math.max(rad, m.position.distanceTo(mid) + 1);
+  g.position.set(0, 0, 0); g.updateMatrixWorld(true);
+  const w = g.localToWorld(mid.clone());
+  cam.position.copy(w).add(new THREE.Vector3(8, 7, 12).setLength(rad / Math.sin(Math.PI / 12) * 0.95));
+  cam.lookAt(w);
+  r.render(sc, cam);
+  return thumbCache[id] = r.domElement.toDataURL('image/png');
+}
+function openZukan() {
+  const ch = curCh(); if (!hasZukan(ch)) return;
+  const box = document.getElementById('panelIn'), list = zukanList(ch), found = zukan[ch.id] || [];
+  const goal = ch.goal && NAMED[ch.goal].canon();
+  box.innerHTML = `<h2 style="margin-top:0">ずかん　${ch.name}　${found.length} / ${list.length}</h2><div id="zgrid"></div>`;
+  for (const c of list) {
+    const got = found.includes(c), d = document.createElement('div'), img = document.createElement('img');
+    if (c === goal) d.className = 'gold';
+    img.src = thumb(c, !got); img.alt = got ? '見つけた 形' : 'まだの 形';
+    d.appendChild(img);
+    d.appendChild(document.createTextNode(got ? (shapeTitle(c) || '見つけた') : '？'));
+    // ふたご（鏡に うつすと 左右が逆の組）は、隣どうしに並んでいる。見つけた方に印を付ける
+    if (got && mirrorCanon(c) !== c) { const s = document.createElement('div'); s.className = 'twin'; s.textContent = 'ふたご'; d.appendChild(s); }
+    document.getElementById('zgrid').appendChild(d);
+  }
+  const b = document.createElement('button'); b.textContent = 'とじる'; b.style.marginTop = '10px';
+  b.onclick = () => { document.getElementById('panel').style.display = 'none'; };
+  box.appendChild(b);
+  document.getElementById('panel').style.display = 'flex';
+}
+
+/* ───────── ひかる さんかく（はじめの5ふん）─────────
+   はじめて開いた人には、次に置く場所だけが ゆっくり光る。押すと付き、次が光る。光っていない所に置いても よく、
+   ペンペンが光る方へ 首を向けるだけ。できたら ペンペンが てっぺんに乗り、山が ばらばらに広がって もどる。
+   1回目は 2ばいの 正四面体（△4◇1）、2回目は 3ばいの 正四面体（△11◇4）を 一段ずつ。
+   置く順は、中心の高さの順（下の段から。同じ段では 上向きの△ → ◇ → 下向きの△）で、どれも床か 置いたブロックの面を押して置ける。
+   印 NS.intro: なし = まだ / 's' = 1回目を とばした / '1' = 1回目が できた / '2' = 2回目も すんだ（とばした）。 */
+const IN = { n: 2, order: [], set: new Set(), glow: null, tile: null, done: 0, exT0: 0, pp: null, lookT: 0, saved: null };
+const introMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.5, depthWrite: false });
+const introTileMat = new THREE.MeshBasicMaterial({ color: 0xffc400, transparent: true, opacity: 0.6, side: THREE.DoubleSide, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+const ppJoyTex = new THREE.TextureLoader().load('assets/penpen_joy.png'); ppJoyTex.colorSpace = THREE.SRGBColorSpace;
+function introFlag() { try { return localStorage.getItem(NS + '.intro'); } catch (e) { return null; } }   // 読めない時は、毎回はじめて
+function setIntroFlag(v) { try { localStorage.setItem(NS + '.intro', v); } catch (e) {} }
+// 開いた時に 自動で始めるか: はじめて（まだ遊んだ記録が無い）なら 1回目、1回目が できた次なら 2回目
+function introAuto() {
+  const f = introFlag();
+  if (f === null) return FIRST_OPEN ? 2 : 0;
+  return f === '1' ? 3 : 0;
+}
+function introOrder(n) {
+  const list = targetCells(inTetra(n)), h = d => d[0] + d[1] + d[2];
+  const mid = list.reduce((a, d) => a.map((x, i) => x + d[i] / list.length), [0, 0, 0]);
+  const ang = d => world.localToWorld(new THREE.Vector3(...cellInfo(d).center)).sub(world.localToWorld(new THREE.Vector3(...mid.map(x => x / 2)))), at = d => { const v = ang(d); return Math.atan2(v.z, v.x); };
+  return list.sort((a, b) => h(a) - h(b) || at(a) - at(b));
+}
+function startIntro(n) {
+  IN.n = n; IN.done = 0; IN.exT0 = 0;
+  hideStart();
+  sym = 1; $('sym').textContent = '対称: なし'; $('sym').classList.remove('on'); axisMark.visible = false;   // 対称は なし に
+  setMode('place');
+  document.body.classList.add('intro'); document.body.classList.remove('introDone');
+  $('introEnd').classList.remove('show');
+  loadSlot('intro');
+  IN.order = introOrder(n); IN.set = new Set(IN.order.map(d => d.join(',')));
+  // 光る ブロックと、床の三角
+  IN.glow = new THREE.Mesh(GEO.TA, introMat); IN.glow.renderOrder = 2; targetGroup.add(IN.glow);
+  IN.glowEdge = new THREE.LineSegments(EDGE.TA, wireMat); IN.glow.add(IN.glowEdge);
+  IN.tile = new THREE.Mesh(new THREE.BufferGeometry(), introTileMat); targetGroup.add(IN.tile);
+  IN.pp = new THREE.Sprite(new THREE.SpriteMaterial({ map: ppJoyTex, alphaTest: 0.1 }));
+  IN.pp.center.set(0.5, 0.03); IN.pp.scale.set(1.14, 1.3, 1); IN.pp.visible = false; targetGroup.add(IN.pp);
+  // カメラは かたちの全体が見える向きに置き、回すのは 少しだけ
+  const mid = new THREE.Vector3();
+  for (const d of IN.order) mid.add(world.localToWorld(new THREE.Vector3(...cellInfo(d).center)));
+  mid.divideScalar(IN.order.length);
+  controls.target.copy(mid);
+  camera.position.copy(mid).add(new THREE.Vector3(5, 7.5, 9).setLength((n === 2 ? 7.5 : 11) * (camera.aspect < 1 ? 0.75 : 1)));   // 縦長の画面は 視野が広いので、少し寄る
+  controls.update();
+  const az = controls.getAzimuthalAngle();
+  Object.assign(controls, { minAzimuthAngle: az - 0.6, maxAzimuthAngle: az + 0.6, minPolarAngle: 0.45, maxPolarAngle: 1.15, enablePan: false, minDistance: n === 2 ? 4 : 6, maxDistance: n === 2 ? 12 : 16 });
+  introNext();
+}
+function endIntro() {
+  document.body.classList.remove('intro', 'introDone');
+  $('introEnd').classList.remove('show');
+  Object.assign(controls, { minAzimuthAngle: -Infinity, maxAzimuthAngle: Infinity, minPolarAngle: 0, maxPolarAngle: Math.PI * 0.495, enablePan: true, minDistance: 3, maxDistance: 40 });
+  if (IN.pp) IN.pp.material.dispose();
+  if (IN.tile) IN.tile.geometry.dispose();
+  IN.glow = IN.tile = IN.pp = null; IN.exT0 = 0;
+  $('ppImg').style.transform = '';
+}
+const introNextCell = () => IN.order.find(d => !cells.has(d.join(',')));
+// 次に光らせる所を決める。床に付く形なら、床の三角も光らせる
+function introNext() {
+  const d = introNextCell();
+  if (!d) { IN.glow.visible = IN.tile.visible = false; return; }
+  const { type, center } = cellInfo(d);
+  IN.glow.geometry = GEO[type]; IN.glowEdge.geometry = EDGE[type]; IN.glow.position.set(...center); IN.glow.visible = true;
+  const onFloor = floorTiles.some(U => U.join(',') === d.join(','));
+  IN.tile.visible = onFloor;
+  if (onFloor) {
+    IN.tile.geometry.dispose();
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(tileVerts(d).flat(), 3));
+    IN.tile.geometry = g;
+  }
+}
+// 置いた後: 光る所なら うなずく。ちがう所なら 光る方へ 首を向ける
+function introPlaced(d) {
+  if (IN.done) return;
+  const pp = $('pp');
+  if (d && IN.set.has(d.join(','))) { pp.classList.remove('nod'); void pp.offsetWidth; pp.classList.add('nod'); $('ppImg').src = 'assets/penpen_joy.png'; setTimeout(() => { if (!IN.done) $('ppImg').src = 'assets/penpen_normal.png'; }, 700); }
+  else introLook();
+  introNext();
+  if (!introNextCell()) introComplete();
+}
+function introLook() {
+  const d = introNextCell(); if (!d) return;
+  const p = world.localToWorld(new THREE.Vector3(...cellInfo(d).center)).project(camera);
+  const r = $('ppImg').getBoundingClientRect(), x = (p.x + 1) / 2 * innerWidth, y = (1 - p.y) / 2 * innerHeight;
+  const deg = Math.max(-25, Math.min(25, Math.atan2(x - (r.left + r.width / 2), r.top + r.height / 2 - y) * 180 / Math.PI * 0.5));
+  $('ppImg').style.transform = `rotate(${deg.toFixed(1)}deg)`;
+  IN.lookT = performance.now();
+}
+function introComplete() {
+  IN.done = performance.now();
+  // 光る所の ほかに置いた ブロックは、そっと片づける（ばらした時に △ と ◇ の数が すぐ分かるように）
+  for (const k of [...cells.keys()]) if (!IN.set.has(k)) removeCell(k);
+  undoStack.length = 0; save();
+  IN.pp.position.set(IN.n, IN.n, 0); IN.pp.visible = true;      // すみの ペンペンが、てっぺんの頂点に のる
+  document.body.classList.add('introDone'); $('ppImg').style.transform = '';
+  for (const g of ghosts) g.visible = false;
+  [523, 659, 784, 1047].forEach((f, i) => setTimeout(() => blip(f), 300 + i * 110));
+  setIntroFlag(IN.n === 2 ? '1' : '2');
+  IN.exT0 = IN.done + 2600;
+}
+function introTick(now) {
+  if (!IN.glow) return;
+  // ゆっくり 明るく・暗く（首を向けた すぐ後は 速く）
+  const fast = now - IN.lookT < 1200, w = 0.5 + 0.5 * Math.sin(now / (fast ? 120 : 420));
+  introMat.opacity = 0.15 + 0.5 * w; introTileMat.opacity = 0.2 + 0.6 * w;
+  if (IN.lookT && !fast) { $('ppImg').style.transform = ''; IN.lookT = 0; }
+  if (IN.pp && IN.pp.visible) IN.pp.position.set(IN.n, IN.n, 0).addScaledVector(UP, Math.abs(Math.sin(now / 180)) * 0.35);
+  if (IN.exT0 && now >= IN.exT0) {
+    // ばらす を 0 → 1 → 0（広がって、少し止まって、もどる）
+    const t = (now - IN.exT0) / 4200, e = x => x * x * (3 - 2 * x);
+    explode = t >= 1 ? 0 : t < 0.35 ? e(t / 0.35) : t < 0.6 ? 1 : e(1 - (t - 0.6) / 0.4);
+    IN.pp.visible = explode === 0;
+    $('ex').value = explode * 100;
+    layout();
+    if (t >= 1) { IN.exT0 = 0; introCards(); $('introEnd').classList.add('show'); }
+  }
+}
+function introCards() {
+  if (!$('cardFreeImg').src) $('cardFreeImg').src = thumb(NAMED.t2.canon(), false);
+  if (!$('cardFishImg').src) $('cardFishImg').src = fishTex.image.toDataURL();
+}
+
+/* ───────── 進みぐあい ───────── */
+function progress() {
+  let remain = 0, extra = 0;
+  for (const k of target.keys()) if (!cells.has(k)) remain++;
+  for (const k of cells.keys()) if (!target.has(k)) extra++;
+  return { remain, extra };
+}
+function updateStatus() {
+  const ch = curCh(), k = kindOf(), el = document.getElementById('status');
+  document.getElementById('chName').textContent = ch ? `${ch.group} ▸ ${ch.name}` + (cleared[cur] ? ' ✓' : '') : 'じゆうに つくる';
+  document.getElementById('done').style.display = k === 'theme' ? 'inline-block' : 'none';
+  document.getElementById('pieces').style.display = choosing() ? 'flex' : 'none';
+  document.getElementById('boxBtns').style.display = k === 'box' ? 'flex' : 'none';
+  if (k !== 'box') document.getElementById('boxrow').innerHTML = '';
+  const ab = document.getElementById('auto');
+  ab.style.display = k === 'hole' ? 'none' : '';
+  ab.textContent = chooseMode ? '形: えらぶ' : '形: じどう'; ab.classList.toggle('on', chooseMode);
+  if (k === 'free' || k === 'intro') { el.textContent = ''; return; }
+  if (k === 'theme') { el.textContent = 'すきな形で つくろう。できたら「できた」を おす。'; return; }
+  if (k === 'deliver') { updateDeliver(); return; }
+  if (k === 'box') { updateBox(); return; }
+  for (const [key, w] of target) w.visible = !cells.has(key);
+  const { remain, extra } = progress();
+  el.textContent = (k === 'hole' ? `あな あと ${remain} ${remain >= 10 ? 'こ' : 'つ'}` : `あと ${remain} 個`) + (extra ? `　はみ出し ${extra} 個` : '');
+  const done = remain === 0 && extra === 0;
+  if (done && !wasDone) { const [t, o] = counts(); celebrate(`正四面体 ${t} 個　正八面体 ${o} 個`); }
+  if (!done && demoT0) stopDemo();
+  wasDone = done;
+}
+let bannerTimer = 0;
+function celebrate(sub) {
+  const k = kindOf();
+  cleared[cur] = true;
+  localStorage.setItem(NS + '.cleared', JSON.stringify(cleared));
+  document.getElementById('bannerTitle').textContent = 'できた！';
+  document.getElementById('bannerSub').textContent = sub;
+  const b = document.getElementById('banner');
+  b.classList.add('show');
+  clearTimeout(bannerTimer);
+  bannerTimer = setTimeout(() => b.classList.remove('show'), 3500);
+  [523, 659, 784, 1047].forEach((f, i) => setTimeout(() => blip(f), i * 110));
+  const ch = curCh();
+  document.getElementById('chName').textContent = `${ch.group} ▸ ${ch.name} ✓`;
+  say(k === 'deliver' ? 'おいしい！ ごちそうさま。' : k === 'theme' ? 'いいね！' : k === 'box' ? 'やったね！' : 'すきまなく うまった！', 'joy', 5000);
+  // 埋まった形を、いちど ばらして もどす（ばらしても、もどせば すきまが無い）
+  if (k === 'shape' || k === 'hole') demoT0 = performance.now() + 1300;
+}
+function stopDemo() { demoT0 = 0; explode = 0; document.getElementById('ex').value = 0; layout(); }
+function loadSlot(id) {
+  demoT0 = 0; explode = 0; document.getElementById('ex').value = 0;
+  clearTimeout(bannerTimer);
+  D.on = false; D.water = new Set(); D.block = new Set(); D.walk = null; D.pp = null; D.fish = [];
+  for (const k of [...cells.keys()]) removeCell(k);
+  undoStack.length = 0;
+  deliverGroup.traverse(o => { if (o.isMesh) { o.geometry.dispose(); o.material.dispose(); } else if (o.isSprite) o.material.dispose(); });
+  targetGroup.clear(); deliverGroup.clear(); target = new Map();
+  document.getElementById('banner').classList.remove('show');
+  cur = id; if (id !== 'intro') localStorage.setItem(NS + '.cur', id);
+  const ch = curCh(), k = kindOf();
+  const mid = new THREE.Vector3(0, 1.2, 0);
+  if (k === 'shape' || k === 'hole') {
+    const tcs = targetCells(ch.inside), sum = new THREE.Vector3();
+    for (const d of tcs) {
+      const { type, center } = cellInfo(d);
+      const w = new THREE.LineSegments(EDGE[type], wireMat);
+      w.position.set(...center);
+      targetGroup.add(w); target.set(d.join(','), w);
+      sum.add(w.position);
+    }
+    mid.copy(world.localToWorld(sum.divideScalar(target.size)));
+    if (k === 'hole') {
+      // 穴は、外から見える所（となりが外に開いている所）から、等間隔に選ぶ
+      const open = tcs.filter(d => neighbors(d).some(n => !target.has(n.join(',')) && valid(n))).sort((a, b) => a.join(',') < b.join(',') ? -1 : 1);
+      const holes = new Set(Array.from({ length: ch.holes }, (_, i) => open[Math.floor(i * open.length / ch.holes)].join(',')));
+      for (const d of tcs) if (!holes.has(d.join(','))) addCell(d, 5, false, true);
+    }
+  }
+  if (k === 'deliver') {
+    setupDeliver(ch);
+    const a = world.localToWorld(nodePos(keyU(D.start)));
+    mid.copy(a); for (const f of D.fish) mid.add(world.localToWorld(nodePos(f.U)));
+    mid.divideScalar(D.fish.length + 1);
+  }
+  // 作りかけを読み込む（あなの はじめから在るブロック・さかなの課題の 水やスタートの所は、addCell が飛ばす）
+  if (k !== 'intro') try {
+    for (const [x, y, z, c] of JSON.parse(localStorage.getItem(slotKey(id)) || '[]')) {
+      const have = cells.get([x, y, z].join(','));
+      if (have) { if (have.locked && have.color !== c) { have.color = c; have.mesh.material = matFor(have); } }   // 塗った色
+      else addCell([x, y, z], c, false);
+    }
+  } catch (e) {}
+  const p = progress();
+  wasDone = k === 'box' ? boxComplete() : (k === 'shape' || k === 'hole') && p.remain === 0 && p.extra === 0;   // 読み込んだだけでは祝わない
+  const off = camera.position.clone().sub(controls.target).setLength(k === 'free' || k === 'theme' ? 17 : k === 'deliver' ? 13 : 11);
+  controls.target.copy(mid); camera.position.copy(mid).add(off); controls.update();
+  save();
+  if (k !== 'intro') say({ free: 'すきな形を つくってね。', theme: `${ch?.name}を つくってみて。`, shape: 'うすい線の 中を うめてね。',
+        hole: 'あなに 合う形を えらんで はめてね。',
+        box: ch?.ask !== undefined ? 'ためして みて。できるか できないか、おしえてね。' : ch?.all ? 'はこの ピースを ぜんぶ つかって 1つに つなげてね。形は いくつ あるかな？' : `はこの ピースを ぜんぶ つかって、${NAMED[ch?.goal]?.name}を つくってね。`, deliver: 'さかなの 所まで 足場を つくって。' }[k], 'talk', 5000);
+}
+function tick(now) {
+  for (let i = fx.length - 1; i >= 0; i--) {
+    const f = fx[i], t = (now - f.t0) / 450;
+    if (t >= 1) { world.remove(f.m); f.m.material.dispose(); fx.splice(i, 1); }
+    else f.m.position.copy(f.base).add(new THREE.Vector3(1, -1, 0).multiplyScalar(Math.sin(t * Math.PI * 6) * 0.06));
+  }
+  if (demoT0 && now >= demoT0) {
+    const t = (now - demoT0) / 3200;
+    explode = t >= 1 ? 0 : 0.8 * Math.sin(Math.PI * t) ** 2;
+    if (t >= 1) demoT0 = 0;
+    document.getElementById('ex').value = explode * 100;
+    layout();
+  }
+  if (kindOf() === 'intro') introTick(now);
+  if (D.on && D.pp) {
+    if (D.walk) {
+      const w = D.walk, t = Math.max(0, (now - w.t0) / 280), i = Math.floor(t);   // rAF の時刻は、歩き始めの時刻より前のことがある
+      if (i >= w.path.length - 1) arrive();
+      else {
+        const a = nodePos(keyU(w.path[i])), b = nodePos(keyU(w.path[i + 1])), f = t - i;
+        D.pp.position.lerpVectors(a, b, f).addScaledVector(UP, Math.sin(Math.PI * f) * 0.4);
+      }
+    }
+    for (const [i, f] of D.fish.entries()) f.sp.position.copy(nodePos(f.U)).addScaledVector(UP, 0.55 + 0.08 * Math.sin(now / 400 + i));
+  }
+}
+
+/* ───────── 音 ───────── */
+let actx;
+function blip(freq) {
+  try {
+    actx = actx || new AudioContext();
+    const o = actx.createOscillator(), g = actx.createGain();
+    o.type = 'triangle'; o.frequency.value = freq;
+    g.gain.setValueAtTime(0.12, actx.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.001, actx.currentTime + 0.12);
+    o.connect(g).connect(actx.destination); o.start(); o.stop(actx.currentTime + 0.13);
+  } catch (e) {}
+}
+
+/* ───────── 指す ───────── */
+const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
+// 戻り値: { target: 置く先のセル or null, hitKey: 当たったブロック or null }
+function pick(ev) {
+  const r = renderer.domElement.getBoundingClientRect();
+  ndc.set((ev.clientX - r.left) / r.width * 2 - 1, -(ev.clientY - r.top) / r.height * 2 + 1);
+  ray.setFromCamera(ndc, camera);
+  // 置いた直後の演出（縮んだ姿）で当たり判定がずれないよう、本来の大きさで判定する
+  for (const m of meshes) if (m.userData.t0) { m.scale.setScalar(1); m.updateMatrixWorld(true); }
+  const hit = ray.intersectObjects([...meshes, floor], false)[0];
+  if (!hit) return { target: null, hitKey: null };
+  const p = world.worldToLocal(hit.point.clone());
+  if (hit.object === floor) {
+    // 当たった床の三角を求め、その重心の少し上で決める（床を作るときと同じ決め方）。頂点や辺の近くでも、その三角の上の形になる
+    const a = -p.y, b = -p.z, A = Math.floor(a), B = Math.floor(b), up = (a - A) + (b - B) >= 1;   // p = a(1,-1,0) + b(1,0,-1)
+    const ca = A + (up ? 2 : 1) / 3, cb = B + (up ? 2 : 1) / 3;
+    return { target: cellAt(new THREE.Vector3(ca + cb, -ca, -cb).addScaledVector(UP, 0.05)), hitKey: null };
+  }
+  // 当たった面の向こうにある、面でとなり合うセルを選ぶ（点をずらして推し量ると、辺の近くで辺だけ接する形になる）
+  const key = hit.object.userData.key, d = cells.get(key).d, c0 = cellInfo(d).center, n = hit.face.normal;
+  let target = null, bs = -Infinity;
+  for (const nb of neighbors(d)) {
+    const c = cellInfo(nb).center, s = (c[0] - c0[0]) * n.x + (c[1] - c0[1]) * n.y + (c[2] - c0[2]) * n.z;
+    if (s > bs) { bs = s; target = nb; }
+  }
+  return { target, hitKey: key };
+}
+// 対称: 格子の座標の入れ替えは、(1,1,1) の軸まわりの 120° 回転（3つ）と、軸を含む鏡（合わせて 6つ）になる
+const PERMS = {
+  1: [[0, 1, 2]],
+  3: [[0, 1, 2], [2, 0, 1], [1, 2, 0]],
+  6: [[0, 1, 2], [2, 0, 1], [1, 2, 0], [1, 0, 2], [0, 2, 1], [2, 1, 0]],
+};
+let sym = 1;
+function images(d) {
+  const seen = new Set(), out = [];
+  for (const p of PERMS[sym]) {
+    const e = [d[p[0]], d[p[1]], d[p[2]]], k = e.join(',');
+    if (!seen.has(k)) { seen.add(k); out.push(e); }
+  }
+  return out;
+}
+function paintCell(c, col) { c.color = col; c.mesh.material = matFor(c); c.mesh.userData.t0 = performance.now(); }
+// 置ける場所か（予告と、置く処理で同じ判定を使う）
+const canPut = d => { const k = d.join(','); return valid(d) && !cells.has(k) && !(D.on && (D.block.has(k) || D.water.has(k))); };
+// 高い所ほど高い音
+function pitch(d) {
+  const h = (d[0] + d[1] + d[2]) / 2 / Math.sqrt(3);
+  return (odd(d[0]) ? 660 : 495) * 2 ** (Math.min(h, 12) / 8);
+}
+function act(ev, forceErase, forced) {      // forced = { target, hitKey }（確かめ用: 指した先を決めて呼ぶ）
+  const m = forceErase ? 'erase' : mode;
+  if (demoT0) stopDemo();                 // できた の自動の「ばらす」は、さわったら止めて、そのクリックはふつうに通す
+  if (kindOf() === 'intro' && IN.done) return;      // できた後は、ながめるだけ
+  if (explode > 0) { if (kindOf() === 'intro') return; say('「ばらす」を 左に もどしてね。', 'think'); blip(140); return; }
+  const { target, hitKey } = forced || pick(ev);
+  const ops = [];
+  if (m === 'erase') {
+    if (!hitKey) return;
+    for (const d of images(cells.get(hitKey).d)) {
+      if (cells.get(d.join(','))?.locked) continue;      // はじめから在るブロックは消せない
+      const c = removeCell(d.join(','));
+      if (c) ops.push({ op: 'del', d: c.d, color: c.color });
+    }
+    if (!ops.length) { blip(140); say('はじめから ある ブロックは けせないよ。', 'think'); return; }
+    blip(260);
+  } else if (m === 'paint') {
+    if (!hitKey) return;
+    for (const d of images(cells.get(hitKey).d)) {
+      const c = cells.get(d.join(','));
+      if (c && c.color !== color) { ops.push({ op: 'paint', d: c.d, color, prev: c.color }); paintCell(c, color); }
+    }
+    if (!ops.length) { blip(140); return; }
+    blip(600);
+  } else {
+    if (!target) return;
+    if (!images(target).some(canPut)) { blip(140); if (D.on) say('そこには おけないよ。', 'sad'); return; }
+    if (kindOf() === 'box') {
+      // はこに残っている数までしか置けない
+      const put = images(target).filter(canPut), [t, o] = counts(), [T, O] = curCh().box;
+      const nt = put.filter(d => odd(d[0])).length, no = put.length - nt;
+      // 対称で いっぺんに 置くと足りない時は、のこりの数を言う（「もう ない」と言うと、のこっているのに うそになる）
+      const none = (mark, N, left, n) => { blip(140); say(!N ? `この はこに ${mark}は 入って いないよ。` : !left ? `${mark}は もう ないよ。` : `${mark}は あと ${left}こ。対称で ${n}こ いっぺんには おけないよ。`, 'sad', 5000); };
+      if (nt && t + nt > T) { none('△ 正四面体', T, T - t, nt); return; }
+      if (no && o + no > O) { none('◇ 正八面体', O, O - o, no); return; }
+    }
+    if (choosing() && (odd(target[0]) ? 'T' : 'O') !== pieceSel) { reject(target); return; }
+    for (const d of images(target)) { const c = kindOf() === 'intro' ? (odd(d[0]) ? 0 : 2) : color; if (addCell(d, c)) ops.push({ op: 'add', d, color: c }); }   // ひかる さんかくでは △は黄・◇は青
+    if (!ops.length) { blip(140); if (D.on) say('そこには おけないよ。', 'sad'); return; }
+    blip(pitch(target));
+  }
+  undoStack.push(ops);
+  const doneBefore = wasDone;
+  save(); hover(ev);
+  const justDone = wasDone && !doneBefore;      // この1手で できた（できた の言葉を、下の説明で上書きしない）
+  if (kindOf() === 'intro') { if (m === 'place') introPlaced(target); else introNext(); return; }   // 文字は出さない
+  if (m === 'place') {
+    // 自動で正八面体が入ったときは、はっきり知らせる
+    const octa = !odd(target[0]);
+    showTip(ev, octa && !choosing() ? '◇ 正八面体が 入ったよ' : shapeMark(target), octa ? 1800 : 1100);
+    if (octa && !choosing() && !justDone && octaNotes++ < 3) say(neighbors(target).some(n => cells.has(n.join(','))) ? 'そこは 正八面体だけが 入る場所。正四面体の となりは、いつも 正八面体。' : 'その三角は 正八面体が 入る場所。となりの三角なら 正四面体。', 'talk', 6000);
+  }
+}
+
+// 予告（半透明）: 置く先・ぬる相手・消す相手。対称のぶんも出す
+const ghostMat = new THREE.MeshBasicMaterial({ color: 0x223344, transparent: true, opacity: 0.35, depthWrite: false });
+const ghosts = Array.from({ length: 6 }, () => { const g = new THREE.Mesh(GEO.O, ghostMat); g.visible = false; world.add(g); return g; });
+function hover(ev) {
+  for (const g of ghosts) g.visible = false;
+  if (!ev || ev.pointerType === 'touch' || explode > 0 || (kindOf() === 'intro' && IN.done)) { showTip(ev, ''); return; }
+  const { target, hitKey } = pick(ev);
+  let list = [];
+  if (mode === 'place') {
+    // 「あなを ふさぐ」では予告を出さない（合う形が先に見えてしまう）。自分で選ぶときは、合う形を選んでいる間だけ出す
+    if (target && kindOf() !== 'hole' && (!chooseMode || (odd(target[0]) ? 'T' : 'O') === pieceSel)) list = images(target).filter(canPut);
+    if (kindOf() === 'box' && list.length) {
+      const [t, o] = counts(), [T, O] = curCh().box, nt = list.filter(d => odd(d[0])).length;
+      if (t + nt > T || o + list.length - nt > O) list = [];
+    }
+    ghostMat.color.set(COLORS[color]);
+  } else if (hitKey) {
+    list = images(cells.get(hitKey).d).filter(d => { const c = cells.get(d.join(',')); return c && !(mode === 'erase' && c.locked); });
+    ghostMat.color.set(mode === 'erase' ? 0xd02020 : COLORS[color]);
+  }
+  showTip(ev, mode === 'place' && list.length && kindOf() !== 'intro' ? shapeMark(list[0]) : '');
+  list.forEach((d, i) => {
+    const { type, center } = cellInfo(d), g = ghosts[i];
+    g.geometry = GEO[type];
+    g.position.set(...center);
+    g.scale.setScalar(mode === 'place' ? 1 : 1.04);
+    g.visible = true;
+  });
+}
+
+// 対称の軸の目印
+const axisMark = new THREE.Mesh(new THREE.RingGeometry(0.14, 0.24, 32), new THREE.MeshBasicMaterial({ color: 0xd9573f, side: THREE.DoubleSide }));
+axisMark.rotation.x = -Math.PI / 2; axisMark.position.y = 0.02; axisMark.visible = false;
+scene.add(axisMark);
+
+const el = renderer.domElement;
+// 指やマウスを、pointerId ごとに覚える。2本目の指が触れた回は置かない（二本指で寄せる・回すときに置かれないように）
+const ptrs = new Map();
+let multi = false;
+el.addEventListener('pointerdown', e => {
+  ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY, t: performance.now(), b: e.button });
+  if (ptrs.size > 1) multi = true;
+});
+function endPtr(e, cancel) {
+  const d = ptrs.get(e.pointerId); ptrs.delete(e.pointerId);
+  const wasMulti = multi;
+  if (ptrs.size === 0) multi = false;
+  if (!d || cancel || wasMulti) return;
+  const moved = Math.hypot(e.clientX - d.x, e.clientY - d.y), quick = performance.now() - d.t < 600;
+  if (moved < 6 && quick) act(e, d.b === 2 || e.shiftKey);
+}
+el.addEventListener('pointerup', e => endPtr(e, false));
+el.addEventListener('pointercancel', e => endPtr(e, true));
+el.addEventListener('pointermove', e => { if (ptrs.size === 0) hover(e); });
+// タッチでは予告を出していないので、離れたときに消すのは予告だけ（置いた直後の札は残す）
+el.addEventListener('pointerleave', e => { if (e.pointerType === 'touch') return; hover(null); });
+el.addEventListener('contextmenu', e => e.preventDefault());
+
+/* ───────── ボタン ───────── */
+const $ = id => document.getElementById(id);
+function setMode(m) { mode = m; for (const [id, k] of [['mPlace', 'place'], ['mPaint', 'paint'], ['mErase', 'erase']]) $(id).classList.toggle('on', m === k); }
+$('mPlace').onclick = () => setMode('place');
+$('mPaint').onclick = () => setMode('paint');
+$('mErase').onclick = () => setMode('erase');
+COLORS.forEach((c, i) => {
+  const b = document.createElement('button');
+  b.className = 'sw' + (i === 0 ? ' on' : ''); b.style.background = c; b.title = '色 ' + (i + 1);
+  b.onclick = () => { color = i; [...$('pal').children].forEach((x, j) => x.classList.toggle('on', j === i)); if (mode === 'erase') setMode('place'); };
+  $('pal').appendChild(b);
+});
+$('undo').onclick = () => {
+  const ops = undoStack.pop(); if (!ops) { blip(140); return; }
+  for (const a of ops.reverse()) {
+    const key = a.d.join(',');
+    if (a.op === 'add') removeCell(key);
+    else if (a.op === 'del') addCell(a.d, a.color);
+    else if (cells.has(key)) paintCell(cells.get(key), a.prev);
+  }
+  blip(330); save();
+};
+$('sym').onclick = () => {
+  sym = sym === 1 ? 3 : sym === 3 ? 6 : 1;
+  $('sym').textContent = '対称: ' + (sym === 1 ? 'なし' : sym + 'つ');
+  $('sym').classList.toggle('on', sym > 1);
+  axisMark.visible = sym > 1;
+  blip(sym === 1 ? 330 : 440 + sym * 40);
+};
+function openPanel() {
+  const box = $('panelIn'); box.innerHTML = '';
+  const add = (id, label) => {
+    const b = document.createElement('button');
+    b.textContent = label + (cleared[id] ? '　✓' : '') + (best[id] ? `　（きろく ${best[id]} 個）` : '');
+    if (id === cur) b.classList.add('on');
+    b.onclick = () => { $('panel').style.display = 'none'; if (id !== cur) { loadSlot(id); blip(520); } };
+    box.appendChild(b);
+  };
+  add('free', 'じゆうに つくる');
+  let g = '';
+  for (const c of CHALLENGES) {
+    if (c.group !== g) { g = c.group; const h = document.createElement('h2'); h.textContent = g; box.appendChild(h); }
+    add(c.id, c.name);
+  }
+  // おまけ: 格子を使わない別の画面
+  const h = document.createElement('h2'); h.textContent = 'おまけ'; box.appendChild(h);
+  const o = document.createElement('button'); o.textContent = '格子なしで つなぐ（正四面体だけ・正八面体だけ・まぜる）';
+  o.onclick = () => { location.href = 'rasen.html' + location.search; };
+  box.appendChild(o);
+  $('panel').style.display = 'flex';
+}
+$('chBtn').onclick = openPanel;
+$('panel').onclick = e => { if (e.target === $('panel')) $('panel').style.display = 'none'; };
+$('done').onclick = () => { if (cells.size) { const [t, o] = counts(); celebrate(`正四面体 ${t} 個　正八面体 ${o} 個`); } else blip(140); };
+$('photo').onclick = () => {
+  for (const g of ghosts) g.visible = false;
+  renderer.render(scene, camera);
+  renderer.domElement.toBlob(b => {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(b); a.download = 'tetocta.png'; a.click();
+    blip(880);
+  });
+};
+$('clear').onclick = () => {
+  const mine = [...cells.values()].filter(c => !c.locked);
+  if (!mine.length || !confirm('ぜんぶ消しますか？（もどせません）')) return;
+  for (const c of mine) removeCell(c.d.join(','));
+  undoStack.length = 0; blip(200);
+  if (D.on) resetDeliver();
+  save();
+};
+$('zukan').onclick = () => { blip(520); openZukan(); };
+$('next').onclick = () => {
+  for (const c of [...cells.values()]) if (!c.locked) removeCell(c.d.join(','));
+  undoStack.length = 0; blip(260); save();
+  say('ばらしたよ。つぎは どんな 形に する？', 'talk');
+};
+$('ansY').onclick = () => { blip(520); say('じゃあ つくって みせて！', 'talk', 5000); };
+$('ansN').onclick = () => {
+  const ch = curCh();
+  if (ch.ask === false) { celebrate('「できない」が せいかい'); say(ch.why, 'joy', 9000); }
+  else { blip(140); say('ほんとう？ もう いちど ためして みて。', 'think', 5000); }
+};
+$('ex').oninput = () => { demoT0 = 0; explode = $('ex').value / 100; layout(); for (const g of ghosts) g.visible = false; };
+$('tc').onclick = () => {
+  typeColor = !typeColor; $('tc').classList.toggle('on', typeColor);
+  for (const c of cells.values()) c.mesh.material = matFor(c);
+  blip(typeColor ? 620 : 420);
+  if (typeColor) say('黄色が 正四面体、青が 正八面体。', 'talk');
+};
+$('auto').onclick = () => {
+  chooseMode = !chooseMode; localStorage.setItem(NS + '.choose', chooseMode ? '1' : '0');
+  blip(chooseMode ? 620 : 420); updateStatus();
+  say(chooseMode ? '正四面体か 正八面体か、えらんでから おいてね。' : '合う形が じどうで 出るよ。', 'talk');
+};
+for (const [id, t] of [['pT', 'T'], ['pO', 'O']]) $(id).onclick = () => { pieceSel = t; $('pT').classList.toggle('on', t === 'T'); $('pO').classList.toggle('on', t === 'O'); blip(t === 'T' ? 660 : 495); };
+
+/* ───────── まわす ───────── */
+function resize() {
+  renderer.setSize(innerWidth, innerHeight);
+  camera.aspect = innerWidth / innerHeight;
+  camera.fov = camera.aspect < 1 ? Math.min(75, 45 / camera.aspect) : 45;   // 縦長でも床の全体が入るように
+  camera.updateProjectionMatrix();
+}
+addEventListener('resize', resize); resize();
+function frame(now) {
+  requestAnimationFrame(frame);           // 先に次を頼む（このこまで例外が出ても、絵が止まらない）
+  for (const m of meshes) {
+    if (!m.userData.t0) continue;
+    const t = (now - m.userData.t0) / 160;
+    if (t >= 1) { m.scale.setScalar(1); m.userData.t0 = 0; }
+    else m.scale.setScalar(0.5 + 0.5 * (1 - (1 - t) ** 3) + 0.12 * Math.sin(t * Math.PI));
+  }
+  tick(now);
+  renderer.render(scene, camera);
+}
+requestAnimationFrame(frame);
+{
+  const last = localStorage.getItem(NS + '.cur');
+  loadSlot(last === 'free' || CHALLENGES.some(c => c.id === last) ? last : 'free');
+}
+
+/* ───────── はじめの画面 ─────────
+   うしろでは、今の作品が ゆっくり回る。おまけから「もどる」で来たとき（#play）は出さない。 */
+const START_LINES = ['いっしょに つくろう！', 'さんかくの 面で ぴったり くっつくよ。', '正四面体と 正八面体、2つで すきまなく うまるんだ。', 'さかなが たべたいなあ。'];
+let startOn = false, lineNo = 0;
+function showStart() {
+  startOn = true;
+  $('start').classList.remove('hide');
+  const ch = curCh();
+  const cont = $('stCont');
+  if (ch) { cont.style.display = ''; cont.innerHTML = `つづきから<small>${ch.group} ▸ ${ch.name}</small>`; }
+  else cont.style.display = 'none';
+  const n = Object.keys(cleared).filter(id => CHALLENGES.some(c => c.id === id && c.kind !== 'theme')).length;
+  const all = CHALLENGES.filter(c => c.kind !== 'theme').length;
+  $('stProg').textContent = `クリア ${n} / ${all}`;
+  $('stFree').classList.toggle('main', !ch);
+  $('stSay').textContent = START_LINES[0]; lineNo = 0;
+  $('stImg').src = 'assets/penpen_joy.png';
+  controls.autoRotate = true; controls.autoRotateSpeed = 0.8;
+  document.getElementById('pp').style.visibility = 'hidden';
+}
+function hideStart() {
+  startOn = false;
+  $('start').classList.add('hide');
+  controls.autoRotate = false;
+  document.getElementById('pp').style.visibility = '';
+}
+$('stImg').onclick = () => {
+  lineNo = (lineNo + 1) % START_LINES.length;
+  $('stSay').textContent = START_LINES[lineNo];
+  $('stImg').src = `assets/penpen_${['joy', 'talk', 'think', 'normal'][lineNo]}.png`;
+  blip(520 + lineNo * 90);
+};
+$('stCont').onclick = () => { hideStart(); blip(660); updateStatus(); };
+$('stFree').onclick = () => { hideStart(); blip(660); if (cur !== 'free') loadSlot('free'); else say('すきな形を つくってね。', 'talk'); };
+$('stCh').onclick = () => { hideStart(); blip(660); openPanel(); };
+$('stOmake').onclick = () => { blip(660); location.href = 'rasen.html' + location.search; };
+$('home').onclick = () => { blip(440); showStart(); };
+// ひかる さんかく: 出口と、おわりの カード
+$('introHome').onclick = () => {
+  blip(440);
+  if (!IN.done) { const f = introFlag(); setIntroFlag(IN.n === 2 ? (f === '1' || f === '2' ? f : 's') : '2'); }   // とちゅうで やめたら、次からは 自動で出さない
+  endIntro(); loadSlot('free'); showStart();
+};
+$('introAgain').onclick = () => { if (IN.exT0) return; blip(520); IN.pp.visible = false; IN.exT0 = performance.now(); };
+for (const [id, slot] of [['cardFree', 'free'], ['cardBox', 'p1'], ['cardFish', 'd1']]) $(id).onclick = () => { blip(660); endIntro(); loadSlot(slot); };
+$('stReplay').onclick = e => { e.stopPropagation(); blip(520); setIntroFlag('s'); startIntro(2); };
+if (location.hash === '#play') { history.replaceState(null, '', location.pathname + location.search); hideStart(); }
+else { showStart(); const n = introAuto(); if (n) startIntro(n); }
+// はじめの画面の うしろでも ゆっくり回すため、毎こま controls を進める
+(function spin() { if (startOn) controls.update(); requestAnimationFrame(spin); })();
+
+
+// スマホでは、ペンペンを下のバーの高さに合わせて上にずらす（バーは段数で高さが変わる）。
+// バーと横で重なるときだけずらす（横向きでは、バーが真ん中にあってペンペンと重ならない）
+function placePP() {
+  const pp = document.getElementById('pp'), say = document.getElementById('ppSay');
+  const bar = document.getElementById('bar').getBoundingClientRect();
+  pp.style.bottom = '12px'; say.style.maxWidth = '';
+  // 絵（ふきだしは入れない）が、下に置いたときバーと重なるかで決める
+  const img = document.getElementById('ppImg').getBoundingClientRect();
+  const need = bar.left < img.right + 8 && bar.top < img.bottom;
+  if (need) pp.style.bottom = (bar.height + 22) + 'px';
+  // 下に置いたままのときは、ふきだしがバーにかからない幅にする（横向き）
+  else if (bar.top < img.top) say.style.maxWidth = Math.max(100, bar.left - 48) + 'px';   // 文字の幅の上限（余白とわくの分を引く）
+}
+new ResizeObserver(placePP).observe(document.getElementById('bar'));
+document.getElementById('ppImg').addEventListener('load', placePP);   // 絵の大きさが分かってから、もう一度
+addEventListener('resize', placePP); placePP();
+
+window.__tetocta = { D, nodePos, nodeNear, standable, findPath, neighbors, isCell, floorTiles, world, say, canStep, levelOf, keyU, CHALLENGES, targetCells, loadSlot, progress, get target() { return target; }, get cleared() { return cleared; }, images, get sym() { return sym; }, cells, cellAt, cellInfo, valid, addCell, removeCell, save, canon, mirrorCanon, enumShapes, zukanList, boxComplete, NAMED, parseShape, thumb, openZukan, get zukan() { return zukan; }, counts, updateStatus, act, camera, controls, get mode() { return mode; }, setMode, get undoStack() { return undoStack; }, IN, pick, startIntro, endIntro, introOrder, introFlag, get explode() { return explode; } };
+</script>
+</body>
+</html>

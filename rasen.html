@@ -1,0 +1,475 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<title>おまけ: 1つの形だけを つなぐ — ペンペンのさんかくブロック</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #efe9df; font-family: -apple-system, "Hiragino Sans", sans-serif; color: #223; }
+  canvas { display: block; touch-action: none; }
+  #top { position: fixed; left: 12px; top: 10px; pointer-events: none; }
+  #top h1 { font-size: 16px; margin: 0 0 4px; }
+  #count { font-size: 14px; }
+  #hint { font-size: 12px; opacity: .75; margin-top: 4px; max-width: 60vw; }
+  #bar { position: fixed; left: 50%; bottom: 12px; transform: translateX(-50%); display: flex; gap: 8px; align-items: center;
+         background: rgba(255,255,255,.92); padding: 8px 12px; border-radius: 14px; box-shadow: 0 2px 10px rgba(0,0,0,.15); flex-wrap: wrap; justify-content: center; }
+  button { font: inherit; font-size: 14px; border: 2px solid #99a; background: #fff; border-radius: 10px; padding: 6px 12px; cursor: pointer; }
+  button.on { background: #223; color: #fff; border-color: #223; }
+  .sw { width: 30px; height: 30px; padding: 0; border-radius: 50%; border: 3px solid #fff; box-shadow: 0 0 0 1px #99a; }
+  .sw.on { box-shadow: 0 0 0 3px #223; }
+  .sep { width: 1px; height: 26px; background: #ccd; }
+  #pp { position: fixed; left: 10px; bottom: 12px; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; pointer-events: none; z-index: 3; }
+  #pp img { width: 84px; transform-origin: bottom center; }
+  #pp.hop img { animation: hop .5s; }
+  @keyframes hop { 0% { transform: none; } 40% { transform: translateY(-18px) rotate(-6deg); } 100% { transform: none; } }
+  #ppSay { background: #fff; border: 2px solid #223; border-radius: 14px 14px 14px 2px; padding: 6px 10px; font-size: 14px; max-width: 240px; opacity: 0; transition: opacity .2s; }
+  #ppSay.show { opacity: 1; }
+  @media (max-width: 900px) { #hint { display: none; } #pp img { width: 64px; } .sep { display: none; } #bar { width: calc(100vw - 48px); max-width: 420px; } }
+  @media (max-width: 900px) and (max-height: 520px) { #bar { width: max-content; max-width: calc(100vw - 120px); padding: 4px 8px; gap: 4px; } button { padding: 4px 8px; font-size: 13px; } .sw { width: 24px; height: 24px; } }
+</style>
+<script type="importmap">
+{ "imports": {
+  "three": "./lib/three/build/three.module.js",
+  "three/addons/": "./lib/three/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+<div id="top">
+  <h1 id="ttl">おまけ: 正四面体だけを つなぐ</h1>
+  <div id="count"></div>
+  <div id="hint">面をクリックすると、その面に同じ形が付きます。ドラッグで回す・ホイールで寄る・右クリックで消す。</div>
+</div>
+<div id="bar">
+  <button id="back">← もどる</button>
+  <span class="sep"></span>
+  <button id="kT" class="on">△ 正四面体だけ</button>
+  <button id="kO">◇ 正八面体だけ</button>
+  <button id="kM">△◇ まぜる</button>
+  <span id="sel" style="display:none;gap:6px"><button id="pT" class="on">△ を付ける</button><button id="pO">◇ を付ける</button></span>
+  <span class="sep"></span>
+  <span id="pal" style="display:flex;gap:6px"></span>
+  <span class="sep"></span>
+  <button id="h1">らせん ＋1</button>
+  <button id="h10">＋10</button>
+  <button id="ring">辺の まわりに 5こ</button>
+  <span class="sep"></span>
+  <button id="er">消す</button>
+  <button id="undo">もどす</button>
+  <button id="clear">ぜんぶ消す</button>
+</div>
+<div id="pp"><div id="ppSay"></div><img id="ppImg" src="assets/penpen_normal.png" alt="ペンペン"></div>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+/* 1つの形だけを、面と面でつなぐ（格子なし）。正四面体だけ／正八面体だけ を切り替える。
+   面をクリック → その面をはさんで反対側に、鏡うつしの同じ形を付ける。
+   ほかの形に食いこむ場所・床の下には付けられない。
+   正四面体: 1本の辺のまわりに5個で約 7.4° のすきま。1列につなぐと ねじれた らせん。
+   正八面体: 1本の辺のまわりに3個で約 31.6° のすきま。向かいの面へつなぐと まっすぐな柱。
+   まぜる  : 付ける形を自分で選ぶ。四・八・四・八 と並べると、辺のまわりが 4個で ぴったり閉じる（本編の格子になる）。 */
+// ?test=名前 で、確かめる人ごとに保存先を分けられる（名前なしの ?test は tetocta_test）
+const TEST = new URLSearchParams(location.search).get('test');
+const NS = TEST === null ? 'tetocta' : 'tetocta_test' + (TEST ? '_' + TEST.replace(/[^a-z0-9]/gi, '') : '');
+const COLORS = ['#e8b23a', '#d9573f', '#3f8fd9', '#4fae6a', '#8a63c9', '#f2f0e8'];
+const A = Math.SQRT2;                         // 辺の長さ（本編と同じ）
+const EPS = 2e-3;
+const SHAPES = {
+  T: { name: '正四面体', faces: [[0, 1, 2], [0, 1, 3], [0, 2, 3], [1, 2, 3]], edges: [[0, 1], [0, 2], [0, 3], [1, 2], [1, 3], [2, 3]] },
+  O: { name: '正八面体', faces: [], edges: [] },      // 頂点 0,1=±x  2,3=±y  4,5=±z（i と i^1 が向かい合う）
+};
+for (const a of [0, 1]) for (const b of [2, 3]) for (const c of [4, 5]) SHAPES.O.faces.push([a, b, c]);
+for (let i = 0; i < 6; i++) for (let j = i + 1; j < 6; j++) if ((i ^ 1) !== j) SHAPES.O.edges.push([i, j]);
+const faceIndex = (kind, tri) => SHAPES[kind].faces.findIndex(f => f.every((x, i) => x === tri[i]));
+const oppFace = f => faceIndex('O', SHAPES.O.faces[f].map(x => x ^ 1));       // 正八面体の、向かいの面
+
+/* ───────── 形の計算 ───────── */
+const V = (x, y, z) => new THREE.Vector3(x, y, z);
+const centroid = v => v.reduce((a, p) => a.add(p), V(0, 0, 0)).multiplyScalar(1 / v.length);
+// 面 f をはさんだ鏡うつし。via = 新しい形の側から見た「つながっている面」の番号
+function mirror(p, f) {
+  const F = SHAPES[p.kind].faces[f], [a, b, c] = F.map(i => p.v[i]);
+  const n = b.clone().sub(a).cross(c.clone().sub(a)).normalize();
+  const refl = x => x.clone().addScaledVector(n, -2 * x.clone().sub(a).dot(n));
+  if (p.kind === 'T') {
+    const o = p.v[[0, 1, 2, 3].find(i => !F.includes(i))];
+    return { kind: 'T', v: [a.clone(), b.clone(), c.clone(), refl(o)], via: 0 };    // 新しい頂点を最後に置く
+  }
+  return { kind: 'O', v: p.v.map(refl), via: f };
+}
+// 面 f の外側に、形 k を付ける（同じ形なら鏡うつしと同じ。ちがう形なら、その面を1つの面とする形を作る）
+function attach(p, f, k) {
+  if (k === p.kind) return mirror(p, f);
+  const [a, b, c] = SHAPES[p.kind].faces[f].map(i => p.v[i].clone());
+  const g = a.clone().add(b).add(c).multiplyScalar(1 / 3);
+  const n = b.clone().sub(a).cross(c.clone().sub(a)).normalize();
+  if (n.dot(g.clone().sub(centroid(p.v))) < 0) n.negate();          // 外向き
+  const h = A * Math.sqrt(2 / 3);                                    // 正四面体の高さ ＝ 正八面体の向かい合う面のあいだ
+  if (k === 'T') return { kind: 'T', v: [a, b, c, g.clone().addScaledVector(n, h)], via: 0 };
+  const cen = g.clone().addScaledVector(n, h / 2), op = x => cen.clone().multiplyScalar(2).sub(x);   // まん中をはさんだ反対側
+  return { kind: 'O', v: [a, op(a), b, op(b), c, op(c)], via: faceIndex('O', [0, 2, 4]) };
+}
+// 2つの形が食いこんでいるか（分ける軸が1本でもあれば、食いこんでいない）
+function overlap(p, q) {
+  const axes = [];
+  for (const t of [p, q]) for (const f of SHAPES[t.kind].faces) axes.push(t.v[f[1]].clone().sub(t.v[f[0]]).cross(t.v[f[2]].clone().sub(t.v[f[0]])));
+  const E = t => SHAPES[t.kind].edges.map(([i, j]) => t.v[j].clone().sub(t.v[i]));
+  for (const ea of E(p)) for (const eb of E(q)) axes.push(ea.clone().cross(eb));
+  for (const ax of axes) {
+    if (ax.lengthSq() < 1e-10) continue;
+    ax.normalize();
+    const pa = p.v.map(x => x.dot(ax)), pb = q.v.map(x => x.dot(ax));
+    if (Math.max(...pa) <= Math.min(...pb) + EPS || Math.max(...pb) <= Math.min(...pa) + EPS) return false;
+  }
+  return true;
+}
+// 置けるか。置けないなら理由を返す
+function blocked(p) {
+  if (p.v.some(x => x.y < -EPS)) return 'floor';
+  for (const t of tets) if (overlap(p, t)) return 'hit';
+  return '';
+}
+
+/* ───────── 画面 ───────── */
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+document.body.appendChild(renderer.domElement);
+const scene = new THREE.Scene();
+scene.background = new THREE.Color('#efe9df');
+const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 300);
+camera.position.set(7, 7, 10);
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.target.set(0, 1.5, 0);
+controls.maxPolarAngle = Math.PI * 0.495;
+controls.minDistance = 3; controls.maxDistance = 80;
+controls.update();
+scene.add(new THREE.HemisphereLight(0xffffff, 0x998877, 1.5));
+const sun = new THREE.DirectionalLight(0xffffff, 1.6); sun.position.set(6, 16, 4); scene.add(sun);
+sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
+Object.assign(sun.shadow.camera, { left: -16, right: 16, top: 16, bottom: -16, near: 0.5, far: 60 });
+sun.shadow.bias = -0.0005; sun.shadow.normalBias = 0.03;
+const floor = new THREE.Mesh(new THREE.CircleGeometry(14, 64), new THREE.MeshLambertMaterial({ color: '#f7f3ea' }));
+floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; scene.add(floor);
+
+/* ───────── 形を置く ───────── */
+let kind = ['T', 'O', 'M'].includes(localStorage.getItem(NS + '.rasenKind')) ? localStorage.getItem(NS + '.rasenKind') : 'T';   // 世界: T・O・M（まぜる）
+let pieceSel = 'T';                                   // まぜる世界で、付ける形
+const shapeNow = () => kind === 'M' ? pieceSel : kind;
+const tets = [];                 // 今の世界の形 { kind, v, via, color, mesh, t0 }
+const mats = COLORS.map(c => new THREE.MeshLambertMaterial({ color: c }));
+const edgeMat = new THREE.LineBasicMaterial({ color: 0x223344, transparent: true, opacity: 0.55 });
+let color = 0;
+const undoStack = [];
+function geo(p) {
+  const cen = centroid(p.v), pos = [];
+  for (const f of SHAPES[p.kind].faces) {
+    let [a, b, c] = f.map(i => p.v[i]);
+    const n = b.clone().sub(a).cross(c.clone().sub(a));
+    if (n.dot(a.clone().sub(cen)) < 0) [b, c] = [c, b];       // 外向きにそろえる（面の番号は faces の順のまま）
+    pos.push(a.x, a.y, a.z, b.x, b.y, b.z, c.x, c.y, c.z);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.computeVertexNormals();
+  return g;
+}
+function addTet(p, c, pop = true) {
+  const g = geo(p), m = new THREE.Mesh(g, mats[c]);
+  m.castShadow = m.receiveShadow = true;
+  m.add(new THREE.LineSegments(new THREE.EdgesGeometry(g), edgeMat));
+  const t = { kind: p.kind, v: p.v, via: p.via ?? 0, color: c, mesh: m, t0: pop ? performance.now() : 0 };
+  m.userData.t = t;
+  scene.add(m); tets.push(t);
+  return t;
+}
+function removeTet(t) {
+  scene.remove(t.mesh); t.mesh.geometry.dispose();
+  for (const ch of t.mesh.children) ch.geometry.dispose();       // ふちの線
+  tets.splice(tets.indexOf(t), 1);
+}
+// 床に面でのっている、はじめの1こ
+function firstPiece() {
+  if (kind !== 'O') {
+    const r = A / Math.sqrt(3), h = A * Math.sqrt(2 / 3);
+    const b = [90, 210, 330].map(d => V(r * Math.cos(d * Math.PI / 180), 0, r * Math.sin(d * Math.PI / 180)));
+    return { kind: 'T', v: [...b, V(0, h, 0)], via: 0 };
+  }
+  const q = new THREE.Quaternion().setFromUnitVectors(V(1, 1, 1).normalize(), V(0, 1, 0));
+  const v = [V(1, 0, 0), V(-1, 0, 0), V(0, 1, 0), V(0, -1, 0), V(0, 0, 1), V(0, 0, -1)].map(x => x.applyQuaternion(q).add(V(0, 1 / Math.sqrt(3), 0)));
+  return { kind: 'O', v, via: faceIndex('O', [1, 3, 5]) };       // 下の面（-,-,-）でのっている
+}
+const saveKey = () => NS + '.rasen' + kind;
+function save() {
+  localStorage.setItem(saveKey(), JSON.stringify(tets.map(t => [t.color, t.via, t.kind, ...t.v.flatMap(p => [p.x, p.y, p.z])])));
+  const nT = tets.filter(t => t.kind === 'T').length;
+  document.getElementById('count').textContent = `正四面体 ${nT}　正八面体 ${tets.length - nT}`;
+}
+function loadWorld(k) {
+  kind = k; localStorage.setItem(NS + '.rasenKind', k);
+  for (const t of [...tets]) removeTet(t);
+  undoStack.length = 0;
+  // 最初の版の保存（キー .rasen・[色, 座標12こ]）は、正四面体の世界へ1回だけ写す。元のキーは消さない
+  if (k === 'T' && !localStorage.getItem(NS + '.rasenMoved') && localStorage.getItem(NS + '.rasen')) {
+    try {
+      const now = JSON.parse(localStorage.getItem(saveKey()) || '[]');
+      if (now.length <= 1) localStorage.setItem(saveKey(), JSON.stringify(JSON.parse(localStorage.getItem(NS + '.rasen')).map(([c, ...n]) => [c, 0, 'T', ...n])));
+    } catch (e) {}
+    localStorage.setItem(NS + '.rasenMoved', '1');
+  }
+  try {
+    for (const [c, via, ...n] of JSON.parse(localStorage.getItem(saveKey()) || '[]')) {
+      const pk = typeof n[0] === 'string' ? n.shift() : k;         // 前の版の保存には、形の名前が入っていない
+      addTet({ kind: pk, via, v: Array.from({ length: pk === 'T' ? 4 : 6 }, (_, i) => V(n[i * 3], n[i * 3 + 1], n[i * 3 + 2])) }, c, false);
+    }
+  } catch (e) {}
+  if (!tets.length) addTet(firstPiece(), 0, false);
+  const T = k === 'T', M = k === 'M';
+  document.getElementById('ttl').textContent = M ? 'おまけ: 2つの形を まぜて つなぐ' : `おまけ: ${SHAPES[k].name}だけを つなぐ`;
+  for (const x of ['T', 'O', 'M']) document.getElementById('k' + x).classList.toggle('on', x === k);
+  document.getElementById('sel').style.display = M ? 'flex' : 'none';
+  document.getElementById('hint').textContent = `面をクリックすると、その面に${M ? 'えらんだ形' : '同じ形'}が付きます。ドラッグで回す・「消す」を押してからクリックで消す。`;
+  document.getElementById('h1').style.display = document.getElementById('h10').style.display = M ? 'none' : '';
+  document.getElementById('h1').textContent = T ? 'らせん ＋1' : 'まっすぐ ＋1';
+  document.getElementById('ring').textContent = M ? '辺の まわりに 4こ' : T ? '辺の まわりに 5こ' : '辺の まわりに 3こ';
+  save(); lookAtAll();
+  say(M ? '△と ◇を えらんで つないでみて。どう ならべると うまるかな。' : `${SHAPES[k].name}だけを つないでみて。ぴったり うまるかな。`, 'talk', 6000);
+}
+
+/* ───────── 音とペンペン ───────── */
+let actx;
+function blip(freq) {
+  try {
+    actx = actx || new AudioContext();
+    const o = actx.createOscillator(), g = actx.createGain();
+    o.type = 'triangle'; o.frequency.value = freq;
+    g.gain.setValueAtTime(0.12, actx.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.001, actx.currentTime + 0.12);
+    o.connect(g).connect(actx.destination); o.start(); o.stop(actx.currentTime + 0.13);
+  } catch (e) {}
+}
+let sayTimer = 0;
+function say(text, pose = 'talk', ms = 5000) {
+  const pp = document.getElementById('pp'), b = document.getElementById('ppSay'), img = document.getElementById('ppImg');
+  img.src = `assets/penpen_${pose}.png`;
+  b.textContent = text; b.classList.add('show');
+  pp.classList.remove('hop'); void pp.offsetWidth; pp.classList.add('hop');
+  clearTimeout(sayTimer);
+  sayTimer = setTimeout(() => { b.classList.remove('show'); img.src = 'assets/penpen_normal.png'; }, ms);
+}
+const why = w => w === 'hit' ? 'ほかの 形に ぶつかるよ。' : '床の 下には おけないよ。';
+
+/* ───────── 置く・消す ───────── */
+const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
+function pick(ev) {
+  const r = renderer.domElement.getBoundingClientRect();
+  ndc.set((ev.clientX - r.left) / r.width * 2 - 1, -(ev.clientY - r.top) / r.height * 2 + 1);
+  ray.setFromCamera(ndc, camera);
+  for (const t of tets) if (t.t0) { t.mesh.scale.setScalar(1); t.mesh.position.set(0, 0, 0); t.mesh.updateMatrixWorld(true); }
+  const hit = ray.intersectObjects(tets.map(t => t.mesh), false)[0];
+  return hit ? { t: hit.object.userData.t, f: hit.faceIndex } : null;
+}
+const fx = [];
+function reject(p, w) {
+  const m = new THREE.Mesh(geo(p), new THREE.MeshBasicMaterial({ color: 0xd02020, transparent: true, opacity: 0.55, depthWrite: false }));
+  scene.add(m); fx.push({ m, t0: performance.now() });
+  blip(140); say(why(w), 'sad');
+}
+function place(p, c) {
+  const w = blocked(p);
+  if (w) { reject(p, w); return null; }
+  const t = addTet(p, c);
+  undoStack.push({ op: 'add', t });
+  blip(520 + Math.min(tets.length, 40) * 12);
+  save();
+  return t;
+}
+function act(ev, erase) {
+  const h = pick(ev); if (!h) return;
+  if (erase) {
+    if (tets.length === 1) { blip(140); say('さいごの 1こは のこしておくね。', 'think'); return; }
+    const i = tets.indexOf(h.t);
+    removeTet(h.t); undoStack.push({ op: 'del', t: h.t, i, p: { kind: h.t.kind, v: h.t.v, via: h.t.via }, color: h.t.color });
+    blip(260); save();
+  } else place(attach(h.t, h.f, shapeNow()), color);
+  hover(ev);
+}
+// 予告: 置ける所は選んだ色、置けない所は赤
+const ghostMat = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.35, depthWrite: false });
+let ghost = null;
+function hover(ev) {
+  if (ghost) { scene.remove(ghost); ghost.geometry.dispose(); ghost = null; }
+  if (!ev || ev.pointerType === 'touch' || eraseMode) return;
+  const h = pick(ev); if (!h) return;
+  const p = attach(h.t, h.f, shapeNow());
+  ghostMat.color.set(blocked(p) ? 0xd02020 : COLORS[color]);
+  ghost = new THREE.Mesh(geo(p), ghostMat); scene.add(ghost);
+}
+let eraseMode = false;          // 「消す」ボタン（右クリックの無いスマホ用）
+const el = renderer.domElement;
+// 指やマウスを、pointerId ごとに覚える。2本目の指が触れた回は置かない（二本指で寄せる・回すときに置かれないように）
+const ptrs = new Map();
+let multi = false;
+el.addEventListener('pointerdown', e => {
+  ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY, t: performance.now(), b: e.button });
+  if (ptrs.size > 1) multi = true;
+});
+function endPtr(e, cancel) {
+  const d = ptrs.get(e.pointerId); ptrs.delete(e.pointerId);
+  const wasMulti = multi;
+  if (ptrs.size === 0) multi = false;
+  if (!d || cancel || wasMulti) return;
+  const moved = Math.hypot(e.clientX - d.x, e.clientY - d.y), quick = performance.now() - d.t < 600;
+  if (moved < 6 && quick) act(e, d.b === 2 || e.shiftKey || eraseMode);
+}
+el.addEventListener('pointerup', e => endPtr(e, false));
+el.addEventListener('pointercancel', e => endPtr(e, true));
+el.addEventListener('pointermove', e => { if (ptrs.size === 0) hover(e); });
+el.addEventListener('pointerleave', () => hover(null));
+el.addEventListener('contextmenu', e => e.preventDefault());
+
+/* ───────── ボタン ───────── */
+const $ = id => document.getElementById(id);
+COLORS.forEach((c, i) => {
+  const b = document.createElement('button');
+  b.className = 'sw' + (i === 0 ? ' on' : ''); b.style.background = c; b.title = '色 ' + (i + 1);
+  b.onclick = () => { color = i; [...$('pal').children].forEach((x, j) => x.classList.toggle('on', j === i)); };
+  $('pal').appendChild(b);
+});
+$('kT').onclick = () => { if (kind !== 'T') { loadWorld('T'); blip(660); } };
+$('kO').onclick = () => { if (kind !== 'O') { loadWorld('O'); blip(495); } };
+$('kM').onclick = () => { if (kind !== 'M') { loadWorld('M'); blip(580); } };
+for (const [id, t] of [['pT', 'T'], ['pO', 'O']]) $(id).onclick = () => { pieceSel = t; $('pT').classList.toggle('on', t === 'T'); $('pO').classList.toggle('on', t === 'O'); blip(t === 'T' ? 660 : 495); };
+/* 1列にのばす。
+   正四面体: いちばん新しい形の、いちばん古い頂点の向かいの面に付ける（ねじれて のびる）。
+   正八面体: つながっている面の、向かいの面に付ける（向かいの面は平行なので、まっすぐ のびる）。 */
+function chainStep() {
+  const last = tets[tets.length - 1];
+  return place(mirror(last, kind === 'T' ? 3 : oppFace(last.via)), color);
+}
+$('h1').onclick = () => { if (chainStep()) lookAtAll(); };
+$('h10').onclick = () => {
+  let n = 0;
+  for (let i = 0; i < 10; i++) { if (!chainStep()) break; n++; }
+  if (n) { lookAtAll(); say(kind === 'T' ? `${n}こ つないだ。1こごとに 約132° まわる。` : `${n}こ つないだ。ねじれずに まっすぐ のびる。`, 'talk'); }
+};
+// 1本の辺のまわりに並べる: ひとまわりに少し足りず、すきまが のこる
+$('ring').onclick = () => {
+  if (tets.length > 1 && !confirm('今の形を消して、辺の まわりに ならべますか？（もどせません）')) return;
+  for (const t of [...tets]) removeTet(t);
+  undoStack.length = 0;
+  const y = 0.6;
+  if (kind === 'T') {
+    const r = A / Math.SQRT2;
+    let v = [V(r, y + A / 2, -A / 2), V(0, y, 0), V(0, y + A, 0), V(r, y + A / 2, A / 2)];   // 辺（頂点1-2）が まっすぐ立つ
+    addTet({ kind: 'T', v }, 0);
+    for (let i = 1; i < 5; i++) {
+      const m = mirror({ kind: 'T', v }, 3);      // 立っている辺をふくむ面で、鏡うつし
+      v = [v[3], v[1], v[2], m.v[3]];             // 次も、立っている辺（1-2）を共有する
+      addTet({ kind: 'T', v }, i % COLORS.length);
+    }
+    say('5こで ほぼ ひとまわり。のこる すきまは 約7.4°。6こめは 入らない。', 'talk', 8000);
+  } else if (kind === 'O') {
+    // 辺（頂点0-2）を まっすぐ立てる。その辺をふくむ2つの面で、順に鏡うつし
+    const q = new THREE.Quaternion().setFromUnitVectors(V(-1, 1, 0).normalize(), V(0, 1, 0));
+    const v = [V(1, 0, 0), V(-1, 0, 0), V(0, 1, 0), V(0, -1, 0), V(0, 0, 1), V(0, 0, -1)].map(x => x.applyQuaternion(q));
+    const lift = y - Math.min(...v.map(x => x.y));
+    v.forEach(x => { x.y += lift; });
+    const fa = faceIndex('O', [0, 2, 4]), fb = faceIndex('O', [0, 2, 5]);
+    const o0 = { kind: 'O', v, via: fb }, o1 = mirror(o0, fa), o2 = mirror(o1, fb);
+    [o0, o1, o2].forEach((o, i) => addTet(o, i));
+    say('3こで のこる すきまは 約31.6°。4こめは 入らない。', 'talk', 8000);
+  } else {
+    // 立っている辺のまわりに、四・八・四・八。70.5°＋109.5°＋70.5°＋109.5° ＝ 360°
+    const r = A / Math.SQRT2;
+    const t0 = { kind: 'T', v: [V(r, y + A / 2, -A / 2), V(0, y, 0), V(0, y + A, 0), V(r, y + A / 2, A / 2)], via: 0 };
+    const o1 = attach(t0, 3, 'O');                              // 頂点1,2（立っている辺）をふくむ面に、正八面体
+    const t2 = attach(o1, faceIndex('O', [0, 2, 5]), 'T');      // 正八面体の、辺をふくむ もう1つの面に、正四面体
+    const o3 = attach(t2, 1, 'O');                              // 正四面体の、辺をふくむ もう1つの面に、正八面体
+    [t0, o1, t2, o3].forEach((p, i) => addTet(p, i));
+    say('まぜると、4こで ぴったり ひとまわり。すきまは 0°。', 'talk', 8000);
+  }
+  save(); lookAtAll();
+  [523, 587, 659, 698, 784].forEach((f, i) => setTimeout(() => blip(f), i * 90));
+};
+$('undo').onclick = () => {
+  const a = undoStack.pop(); if (!a) { blip(140); return; }
+  if (a.op === 'add') { if (tets.includes(a.t)) removeTet(a.t); }
+  else {
+    // 元の位置に戻す（「いちばん新しい形＝列の先っぽ」を保つ）。前の記録が指す物も、作り直した物に差し替える
+    const n = addTet(a.p, a.color);
+    tets.pop(); tets.splice(Math.min(a.i ?? tets.length, tets.length), 0, n);
+    for (const u of undoStack) if (u.t === a.t) u.t = n;
+  }
+  if (!tets.length) addTet(firstPiece(), 0);
+  blip(330); save();
+};
+$('clear').onclick = () => {
+  if (tets.length <= 1 || !confirm('ぜんぶ消しますか？（もどせません）')) return;
+  for (const t of [...tets]) removeTet(t);
+  undoStack.length = 0; addTet(firstPiece(), 0); blip(200); save(); lookAtAll();
+};
+$('er').onclick = () => { eraseMode = !eraseMode; $('er').classList.toggle('on', eraseMode); blip(eraseMode ? 300 : 440); hover(null); };
+$('back').onclick = () => { location.href = 'index.html' + location.search + '#play'; };
+
+/* ───────── まわす ───────── */
+// 全体が入るように、見るまん中と距離を合わせる
+function lookAtAll() {
+  const box = new THREE.Box3();
+  for (const t of tets) for (const p of t.v) box.expandByPoint(p);
+  const mid = box.getCenter(new THREE.Vector3()), size = box.getSize(new THREE.Vector3()).length();
+  const off = camera.position.clone().sub(controls.target).setLength(Math.max(9, size * 1.9));
+  controls.target.copy(mid); camera.position.copy(mid).add(off); controls.update();
+}
+function resize() {
+  renderer.setSize(innerWidth, innerHeight);
+  camera.aspect = innerWidth / innerHeight;
+  camera.fov = camera.aspect < 1 ? Math.min(75, 45 / camera.aspect) : 45;
+  const h = document.getElementById('bar').offsetHeight + 12;
+  camera.setViewOffset(innerWidth, innerHeight, 0, h / 2, innerWidth, innerHeight);   // 見かけのまん中を、バーの上の空いた所へ
+  camera.updateProjectionMatrix();
+}
+addEventListener('resize', resize); resize();
+new ResizeObserver(resize).observe(document.getElementById('bar'));
+function frame(now) {
+  for (const t of tets) {
+    if (!t.t0) continue;
+    const k = (now - t.t0) / 160;
+    if (k >= 1) { t.mesh.scale.setScalar(1); t.mesh.position.set(0, 0, 0); t.t0 = 0; }
+    else { const s = 0.6 + 0.4 * k; t.mesh.scale.setScalar(s); t.mesh.position.copy(centroid(t.v)).multiplyScalar(1 - s); }   // 自分のまん中から ふくらむ
+  }
+  for (let i = fx.length - 1; i >= 0; i--) {
+    const f = fx[i], k = (now - f.t0) / 500;
+    if (k >= 1) { scene.remove(f.m); f.m.geometry.dispose(); f.m.material.dispose(); fx.splice(i, 1); }
+    else f.m.position.set(Math.sin(k * Math.PI * 6) * 0.05, 0, 0);
+  }
+  renderer.render(scene, camera);
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+loadWorld(kind);
+
+
+// スマホでは、ペンペンを下のバーの高さに合わせて上にずらす（バーは段数で高さが変わる）。
+// バーと横で重なるときだけずらす（横向きでは、バーが真ん中にあってペンペンと重ならない）
+function placePP() {
+  const pp = document.getElementById('pp'), say = document.getElementById('ppSay');
+  const bar = document.getElementById('bar').getBoundingClientRect();
+  pp.style.bottom = '12px'; say.style.maxWidth = '';
+  // 絵（ふきだしは入れない）が、下に置いたときバーと重なるかで決める
+  const img = document.getElementById('ppImg').getBoundingClientRect();
+  const need = bar.left < img.right + 8 && bar.top < img.bottom;
+  if (need) pp.style.bottom = (bar.height + 22) + 'px';
+  // 下に置いたままのときは、ふきだしがバーにかからない幅にする（横向き）
+  else if (bar.top < img.top) say.style.maxWidth = Math.max(100, bar.left - 48) + 'px';   // 文字の幅の上限（余白とわくの分を引く）
+}
+new ResizeObserver(placePP).observe(document.getElementById('bar'));
+document.getElementById('ppImg').addEventListener('load', placePP);   // 絵の大きさが分かってから、もう一度
+addEventListener('resize', placePP); placePP();
+
+window.__rasen = { attach, tets, mirror, overlap, blocked, place, chainStep, loadWorld, SHAPES, faceIndex, oppFace, centroid };
+</script>
+</body>
+</html>
